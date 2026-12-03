@@ -23,6 +23,7 @@
 #include <movutl/asset/entity.hpp>
 #include <movutl/asset/framebuffer.hpp>
 #include <movutl/asset/group.hpp>
+#include <movutl/asset/paint.hpp>
 #include <movutl/asset/scene_change.hpp>
 #include <movutl/asset/shape.hpp>
 #include <movutl/binding/imgui_binding.hpp>

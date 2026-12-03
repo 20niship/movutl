@@ -6,7 +6,9 @@
 #include <movutl/core/status_log.hpp>
 #include <movutl/gui/paint/canvas_view.hpp>
 #include <movutl/gui/paint/editor_state.hpp>
+#include <movutl/gui/paint/palettes.hpp>
 #include <movutl/input/mouse_pen_input.hpp>
+#include <movutl/paint/tools/transform_tool.hpp>
 
 using namespace mu;
 
@@ -26,7 +28,7 @@ void stroke(PaintEditorState& s, float x0, float x1, float y, bool eraser = fals
     s.pointer(e);
   }
 }
-int alpha(const PaintEditorState& s, int x, int y) { return s.doc()->layers[s.active_layer()].img.get(x, y)[3]; }
+int alpha(const PaintEditorState& s, int x, int y) { return s.doc()->find(s.active_layer())->img.get(x, y)[3]; }
 std::string tmp_file(const char* name) { return (std::filesystem::temp_directory_path() / name).string(); }
 } // namespace
 
@@ -50,36 +52,37 @@ TEST_CASE("MousePenInput: ボタンと移動からDown/Move/Upを作る") {
 TEST_CASE("PaintEdit: レイヤー操作を共通履歴でundo/redoできる") {
   clear_history();
   PaintDocument d(20, 20);
-  d.add_layer("a");
-  d.add_layer("b");
+  const LayerId a = d.add_layer("a"), b = d.add_layer("b");
   auto names = [&] {
     std::string s;
-    for(auto& L : d.layers) s += L.name;
+    for(auto& L : d.root.children) s += L.name;
     return s;
   };
-  push_paint_edit(d.insert_layer(1, "c"));
+  push_paint_edit(d.insert_layer(kRootLayer, 1, "c"));
   CHECK(names() == "acb");
-  d.layers[1].img.at(3, 3) = Vec4b{1, 2, 3, 255};
-  push_paint_edit(d.move_layer(0, 2));
+  const LayerId c         = d.root.children[1].id;
+  d.find(c)->img.at(3, 3) = Vec4b{1, 2, 3, 255};
+  push_paint_edit(d.move_layer(a, kRootLayer, 2));
   CHECK(names() == "cba");
-  push_paint_edit(d.remove_layer(0));
+  push_paint_edit(d.remove_layer(c));
   CHECK(names() == "ba");
-  LayerProps p = d.layers[0];
+  LayerProps p = *d.find(b);
   p.opacity    = 0.5f;
   p.blend      = Blend_Mul;
-  push_paint_edit(d.set_layer_props(0, p));
-  CHECK(d.layers[0].opacity == 0.5f);
-  CHECK(d.set_layer_props(0, p) == nullptr); // 変化なし
-  CHECK(d.remove_layer(5) == nullptr);
+  push_paint_edit(d.set_layer_props(b, p));
+  CHECK(d.find(b)->opacity == 0.5f);
+  CHECK(d.set_layer_props(b, p) == nullptr); // 変化なし
+  CHECK(d.remove_layer(999) == nullptr);
+  CHECK(d.move_layer(b, kRootLayer, 0) == nullptr); // 同じ位置
 
   const auto rev = d.revision();
   CHECK(undo_command());
   CHECK(d.revision() > rev);
-  CHECK(d.layers[0].opacity == 1.0f);
-  CHECK(d.layers[0].blend == Blend_Alpha);
+  CHECK(d.find(b)->opacity == 1.0f);
+  CHECK(d.find(b)->blend == Blend_Alpha);
   CHECK(undo_command());
   CHECK(names() == "cba");
-  CHECK(d.layers[0].img.get(3, 3)[3] == 255); // 削除したレイヤーの画素も戻る
+  CHECK(d.find(c)->img.get(3, 3)[3] == 255); // 削除したレイヤーの画素とidも戻る
   CHECK(undo_command());
   CHECK(names() == "acb");
   CHECK(undo_command());
@@ -88,36 +91,36 @@ TEST_CASE("PaintEdit: レイヤー操作を共通履歴でundo/redoできる") {
   while(redo_command()) {
   }
   CHECK(names() == "ba");
-  CHECK(d.layers[0].opacity == 0.5f);
+  CHECK(d.find(b)->opacity == 0.5f);
 }
 
 TEST_CASE("PaintEdit: 破棄した文書の履歴は捨てられ、前の操作が取り消せる") {
   clear_history();
   PaintDocument keep(20, 20);
   keep.add_layer("a");
-  push_paint_edit(keep.insert_layer(1, "b"));
+  push_paint_edit(keep.insert_layer(kRootLayer, 1, "b"));
   {
     PaintDocument gone(20, 20);
     gone.add_layer("a");
-    push_paint_edit(gone.insert_layer(1, "b"));
+    push_paint_edit(gone.insert_layer(kRootLayer, 1, "b"));
   }
   CHECK(undo_command());
-  CHECK(keep.layers.size() == 1);
+  CHECK(keep.root.children.size() == 1);
   CHECK_FALSE(can_undo());
 }
 
 TEST_CASE("PaintDocument: ストローク中のundoはストロークを中止してから戻す") {
   clear_history();
   PaintDocument d(100, 100);
-  d.add_layer("a");
+  const LayerId a = d.add_layer("a");
   BrushSettings s;
-  test::VirtualPen{}.draw(d, 0, s, test::VirtualPen::line(10, 20, 90, 20, 8));
-  REQUIRE(d.begin_stroke(0, s));
+  test::VirtualPen{}.draw(d, a, s, test::VirtualPen::line(10, 20, 90, 20, 8));
+  REQUIRE(d.begin_stroke(a, s));
   d.add_sample({50, 60, 1});
-  CHECK(d.insert_layer(1, "x") == nullptr); // 描画中は構成を変えない
+  CHECK(d.insert_layer(kRootLayer, 1, "x") == nullptr); // 描画中は構成を変えない
   CHECK(undo_command());
   CHECK_FALSE(d.stroking());
-  CHECK(d.layers[0].img.tile_count() == 0);
+  CHECK(d.find(a)->img.tile_count() == 0);
   CHECK(d.end_stroke() == nullptr);
 }
 
@@ -145,9 +148,9 @@ TEST_CASE("ToolManager: 同じキーで順送り、一時切替、操作中の�
   CHECK(m.active().id == "airbrush");
 
   PaintDocument d(40, 40);
-  d.add_layer("a");
   ToolContext c;
-  c.doc = &d;
+  c.doc   = &d;
+  c.layer = d.add_layer("a");
   REQUIRE(m.press(c, {20, 20, 1}));
   m.select_by_key("i"); // 途中で切り替えても、描き始めたツールが終える
   CHECK(m.release() != nullptr);
@@ -205,15 +208,17 @@ TEST_CASE("PaintEditorState: レイヤー操作と保存・開き直し") {
   PaintEditorState s;
   REQUIRE(s.new_document(64, 64));
   CHECK_FALSE(s.remove_layer()); // 最後の1枚
+  const LayerId first = s.active_layer();
   CHECK(s.add_layer());
-  CHECK(s.active_layer() == 1);
+  const LayerId second = s.active_layer();
+  CHECK(second != first);
   stroke(s, 10, 50, 30);
-  CHECK(s.move_layer(0));
+  CHECK(s.shift_layer(-1));
   CHECK(alpha(s, 30, 30) == 255);
-  CHECK(undo_command()); // 移動
-  CHECK(undo_command()); // ストローク
-  CHECK(undo_command()); // 追加
-  CHECK(s.active_layer() == 0);
+  CHECK(undo_command());            // 移動
+  CHECK(undo_command());            // ストローク
+  CHECK(undo_command());            // 追加
+  CHECK(s.active_layer() == first); // 追加を取り消すと元のレイヤーに戻る
   CHECK(redo_command());
   CHECK(redo_command());
 
@@ -225,8 +230,8 @@ TEST_CASE("PaintEditorState: レイヤー操作と保存・開き直し") {
   stroke(s, 10, 50, 50);
   CHECK(s.modified());
   REQUIRE(s.open(path));
-  CHECK(s.doc()->layers.size() == 2);
-  CHECK(s.doc()->layers[1].img.get(30, 30)[3] == 255);
+  CHECK(s.doc()->root.children.size() == 2);
+  CHECK(s.doc()->find(second)->img.get(30, 30)[3] == 255); // idは保存しても変わらない
   CHECK_FALSE(s.open(path + ".none"));
   CHECK(s.path() == path);
   CHECK_FALSE(can_undo()); // 閉じた文書の履歴は残らない
@@ -317,6 +322,8 @@ TEST_CASE("paintコマンド: ツール切替・ブラシサイズ・不透明�
   }
   CHECK(keys["p"] == "paint_tool_pen");
   CHECK(keys["shift+p"] == "toggle_keyframe");
+  CHECK(keys["c"] == "paint_transparent_color");
+  CHECK(keys["shift+c"] == "paint_tool_crop");
 }
 
 TEST_CASE("CanvasView: screenとcanvasの往復、拡大縮小・回転・左右反転") {
@@ -368,14 +375,14 @@ TEST_CASE("PaintEditorState: 画素が変わらない操作は未保存にしな
   s.toggle_transparent();
   CHECK_FALSE(s.modified());
   CHECK(s.doc()->revision() == rev);
-  CHECK(s.doc()->layers[0].img.tile_count() == 0);
+  CHECK(s.doc()->root.children[0].img.tile_count() == 0);
   CHECK_FALSE(can_undo());
 
   // ストローク中の他の変更は、取り消しても残る
   s.pointer({{10, 60, 1}, PenPhase::Down});
-  LayerProps p = s.doc()->layers[0];
+  LayerProps p = s.doc()->root.children[0];
   p.opacity    = 0.5f;
-  CHECK(s.set_layer_props(0, p));
+  CHECK(s.set_layer_props(s.active_layer(), p));
   s.cancel();
   CHECK(s.modified());
 
@@ -386,4 +393,90 @@ TEST_CASE("PaintEditorState: 画素が変わらない操作は未保存にしな
   CHECK_FALSE(status_log_dirty());
   clear_history();
   status_log_set_dirty(false);
+}
+
+TEST_CASE("PaintEditorState: 一覧へのドロップ(上/中/下)と、描画色での塗りつぶし") {
+  clear_history();
+  PaintEditorState s;
+  REQUIRE(s.new_document(20, 20)); // レイヤー 1
+  const LayerId a = s.active_layer();
+  REQUIRE(s.add_layer());
+  const LayerId b = s.active_layer();
+  REQUIRE(s.add_layer(LayerKind::Folder));
+  const LayerId f  = s.active_layer();
+  const auto order = [&] {
+    std::vector<std::pair<LayerId, int>> v;
+    for(const auto& r : s.doc()->rows()) v.push_back({r.id, r.depth});
+    return v;
+  };
+  using V = std::vector<std::pair<LayerId, int>>;
+  CHECK(order() == V{{f, 0}, {b, 0}, {a, 0}});
+  CHECK(s.move_layer_to(a, f, DropZone::Into)); // 空フォルダーの中へ
+  CHECK(order() == V{{f, 0}, {a, 1}, {b, 0}});
+  CHECK_FALSE(s.move_layer_to(a, f, DropZone::Into));  // 同じ位置
+  CHECK_FALSE(s.move_layer_to(b, a, DropZone::Into));  // フォルダー以外の中
+  CHECK_FALSE(s.move_layer_to(f, a, DropZone::Above)); // 自分の中
+  CHECK(s.move_layer_to(b, a, DropZone::Above));
+  CHECK(order() == V{{f, 0}, {b, 1}, {a, 1}});
+  CHECK(s.move_layer_to(b, f, DropZone::Above)); // フォルダーの外へ
+  CHECK(order() == V{{b, 0}, {f, 0}, {a, 1}});
+  CHECK(s.move_layer_to(b, f, DropZone::Below));
+  CHECK(order() == V{{f, 0}, {a, 1}, {b, 0}});
+  CHECK(undo_command());
+  CHECK(order() == V{{b, 0}, {f, 0}, {a, 1}});
+
+  s.set_active_layer(a);
+  s.set_color(Vec4b{10, 20, 30, 255});
+  s.select_op = SelectOp::Replace;
+  push_paint_edit(s.doc()->set_selection(Selection::rect(20, 20, 0, 0, 10, 20)));
+  CHECK(s.fill());
+  CHECK(s.doc()->find(a)->img.get(5, 5) == Vec4b{10, 20, 30, 255});
+  CHECK(alpha(s, 15, 5) == 0);
+  s.toggle_transparent(); // 透明色の塗りつぶしは消去
+  CHECK(s.fill());
+  CHECK(alpha(s, 5, 5) == 0);
+  CHECK(undo_command());
+  CHECK(alpha(s, 5, 5) == 255);
+
+  // マスクを編集中のブラシは画素ではなくマスクを変える
+  CHECK(s.deselect());
+  REQUIRE(s.add_mask());
+  s.edit_mask = true;
+  s.toggle_transparent(); // 描画色に戻す
+  s.toggle_transparent(); // 透明色(マスクでは隠す)
+  stroke(s, 2, 8, 15);
+  CHECK(s.doc()->find(a)->mask->get(5, 15)[3] > 0);
+  CHECK(alpha(s, 5, 15) == 255);
+  clear_history();
+}
+
+TEST_CASE("TransformTool: 押した位置で操作を決める") {
+  const std::array<Vec2, 4> q{Vec2(10, 10), Vec2(50, 10), Vec2(50, 30), Vec2(10, 30)};
+  const auto hit = [&](float x, float y) { return TransformTool::hit_test(q, x, y, 3.0f); };
+  CHECK(hit(30, 20).mode == TransformTool::Mode::Move);
+  CHECK(hit(70, 20).mode == TransformTool::Mode::Rotate);
+  CHECK(hit(51, 31).mode == TransformTool::Mode::Scale);
+  CHECK(hit(51, 31).handle == 2);
+  CHECK(hit(30, 9).mode == TransformTool::Mode::ScaleY);
+  CHECK(hit(51, 20).mode == TransformTool::Mode::ScaleX);
+}
+
+TEST_CASE("LayerLiveEdit: ドラッグ中の属性変更は1回分のundoになる") {
+  clear_history();
+  auto& st = paint_editor();
+  REQUIRE(st.new_document(8, 8));
+  const LayerId id = st.active_layer();
+  LayerLiveEdit live;
+  LayerProps p = *st.doc()->find(id);
+  for(const float v : {0.7f, 0.4f, 0.2f}) {
+    p.opacity = v;
+    live.preview(*st.doc(), id, p);
+    CHECK(st.doc()->find(id)->opacity == v);
+  }
+  live.commit();
+  CHECK(st.doc()->find(id)->opacity == 0.2f);
+  CHECK(undo_command());
+  CHECK(st.doc()->find(id)->opacity == 1.0f);
+  CHECK_FALSE(can_undo());
+  clear_history();
 }

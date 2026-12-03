@@ -13,5 +13,6 @@ struct ExportProgress {
 ExportProgress& get_export_progress();
 bool is_exporting();
 void request_cancel_export();
+void wait_export_finished(); // 書き出し中なら中止して、書き出しスレッドが終わるまで待つ(アプリの終了前に呼ぶ)
 
 } // namespace mu

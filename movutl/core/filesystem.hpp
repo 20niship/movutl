@@ -7,6 +7,7 @@ namespace mu {
 
 std::string fs_get_asset_path();
 std::string fs_get_font_path();
+std::string fs_get_japanese_font(); // 日本語を表示できるフォントのパス。見つからなければ空文字
 
 bool fs_exists(const std::string& path);
 bool fs_is_directory(const std::string& path);

@@ -35,6 +35,55 @@ Vec4b to_color(const float* rgb) {
 
 } // namespace
 
+void ColorPanel::sliders(PaintEditorState& st) {
+  float r, g, b;
+  ImGui::ColorConvertHSVtoRGB(hsv_[0], hsv_[1], hsv_[2], r, g, b);
+  const float from_hsv[3] = {r, g, b};
+  const Vec4b a = to_color(from_hsv), now = to_color(rgb_);
+  if(a[0] != now[0] || a[1] != now[1] || a[2] != now[2]) ImGui::ColorConvertRGBtoHSV(rgb_[0], rgb_[1], rgb_[2], hsv_[0], hsv_[1], hsv_[2]);
+
+  const auto slider = [](const char* id, float* v, int max, const char* fmt) {
+    int i = (int)std::lround(*v * max);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if(!ImGui::SliderInt(id, &i, 0, max, fmt, ImGuiSliderFlags_AlwaysClamp)) return false;
+    *v = (float)i / max;
+    return true;
+  };
+  bool rgb = slider("##r", &rgb_[0], 255, "R %d");
+  rgb |= slider("##g", &rgb_[1], 255, "G %d");
+  rgb |= slider("##b", &rgb_[2], 255, "B %d");
+  if(rgb) st.set_color(to_color(rgb_));
+  ImGui::Spacing();
+  bool hsv = slider("##h", &hsv_[0], 360, "H %d°");
+  hsv |= slider("##s", &hsv_[1], 100, "S %d%%");
+  hsv |= slider("##v", &hsv_[2], 100, "V %d%%");
+  if(hsv) {
+    ImGui::ColorConvertHSVtoRGB(hsv_[0], hsv_[1], hsv_[2], rgb_[0], rgb_[1], rgb_[2]);
+    st.set_color(to_color(rgb_));
+  }
+}
+
+void ColorPanel::color_set(PaintEditorState& st) {
+  auto& colors  = st.brushes.color_set;
+  const float s = 20.0f;
+  int remove    = -1; // 一覧は描画の後で縮める
+  for(size_t i = 0; i < colors.size(); i++) {
+    if(i) flow_same_line(s);
+    ImGui::PushID((int)i);
+    if(ImGui::ColorButton("##swatch", to_imvec4(colors[i]), ImGuiColorEditFlags_NoAlpha, ImVec2(s, s))) st.set_color(colors[i]);
+    if(ImGui::BeginPopupContextItem("##menu")) {
+      if(ImGui::MenuItem("現在の色に置き換え")) colors[i] = st.color();
+      if(ImGui::MenuItem("色の削除")) remove = (int)i;
+      ImGui::EndPopup();
+    }
+    ImGui::PopID();
+  }
+  if(!colors.empty()) flow_same_line(s);
+  if(ImGui::Button(ICON_FA_PLUS "##add", ImVec2(s, s))) colors.push_back(st.color());
+  ImGui::SetItemTooltip("現在の色を追加");
+  if(remove >= 0) colors.erase(colors.begin() + remove);
+}
+
 void ColorPanel::Update() {
   if(!ImGui::Begin(paint_window_title("color").c_str(), &open)) {
     ImGui::End();
@@ -48,12 +97,36 @@ void ColorPanel::Update() {
   if(own[0] != cur[0] || own[1] != cur[1] || own[2] != cur[2])
     for(int i = 0; i < 3; i++) rgb_[i] = cur[i] / 255.0f;
 
-  // 左にカラーサークル、右に切替ボタンを縦に並べる(低いパレットでも両方見えるように)
+  // 左にカラーサークル等のタブ、右に切替ボタンを縦に並べる(低いパレットでも両方見えるように)
   const float chip   = 24.0f;
   const ImVec2 avail = ImGui::GetContentRegionAvail();
-  const float side   = std::clamp(std::min(avail.x - chip - 16.0f, avail.y - ImGui::GetFrameHeightWithSpacing()), 90.0f, 320.0f);
-  ImGui::SetNextItemWidth(side);
-  if(ImGui::ColorPicker3("##wheel", rgb_, ImGuiColorEditFlags_PickerHueWheel | ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoSmallPreview | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_DisplayHSV)) st.set_color(to_color(rgb_));
+  const float row    = ImGui::GetFrameHeightWithSpacing();
+  const float width  = std::max(90.0f, avail.x - chip - 10.0f);
+  const float side   = std::clamp(std::min(width - 6.0f, avail.y - row * 2), 90.0f, 320.0f);
+  // 円の下の数値欄までが収まる高さ
+  if(ImGui::BeginChild("##tabs", ImVec2(width, side + row * 2)) && ImGui::BeginTabBar("##color_tabs")) {
+    // パレットは狭いのでタブはアイコン
+    const auto tab = [](const char* label, const char* tip) {
+      const bool open = ImGui::BeginTabItem(label);
+      ImGui::SetItemTooltip("%s", tip);
+      return open;
+    };
+    if(tab(ICON_FA_CIRCLE_NOTCH "##wheel_tab", "カラーサークル")) {
+      ImGui::SetNextItemWidth(side);
+      if(ImGui::ColorPicker3("##wheel", rgb_, ImGuiColorEditFlags_PickerHueWheel | ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_NoSmallPreview | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_DisplayHSV)) st.set_color(to_color(rgb_));
+      ImGui::EndTabItem();
+    }
+    if(tab(ICON_FA_SLIDERS "##slider_tab", "カラースライダー")) {
+      sliders(st);
+      ImGui::EndTabItem();
+    }
+    if(tab(ICON_FA_TABLE_CELLS "##set_tab", "カラーセット")) {
+      color_set(st);
+      ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
+  }
+  ImGui::EndChild();
 
   ImGui::SameLine(0, 10);
   ImGui::BeginGroup();

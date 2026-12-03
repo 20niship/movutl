@@ -4,6 +4,7 @@
 #include <movutl/app/app.hpp>
 #include <movutl/app/app_impl.hpp>
 #include <movutl/asset/composition.hpp>
+#include <movutl/asset/paint.hpp>
 #include <movutl/asset/project.hpp>
 #include <movutl/core/filesystem.hpp>
 #include <movutl/core/logger.hpp>
@@ -11,6 +12,8 @@
 #include <movutl/core/status_log.hpp>
 #include <movutl/core/time.hpp>
 #include <movutl/gui/gui.hpp>
+#include <movutl/gui/paint/editor_state.hpp>
+#include <movutl/gui/workspace_presets.hpp>
 
 namespace mu {
 
@@ -35,9 +38,14 @@ void select_entts(const std::vector<Ref<Entity>>& entts) { detail::AppMain::Get(
 namespace detail {
 void update_renderer_thread() {
   MOVUTL_ZONE_SCOPED_N("update_renderer_thread");
+  invalidate_changed_paint();
   auto cmp = Composition::GetActiveComp();
   if(!cmp) return;
   auto* app = AppMain::Get();
+  if(is_paint_workspace() && !is_window_in_workspace("Viewer")) { // コンポは表示されない。先読みが文書のロックを取り合うと描き味が落ちる
+    if(app->is_playing()) app->pause();
+    return;
+  }
   app->render_pool.tick(cmp, app->is_playing());
 }
 
@@ -131,21 +139,42 @@ void new_project() {
   status_log_set_dirty(false);
   push_status_log(StatusLevel::Info, "新規プロジェクトを作成しました");
 }
-void save_project() {
-  Project::Save();
-  status_log_set_dirty(false);
-  push_status_log(StatusLevel::Success, "保存しました: " + std::filesystem::path(Project::Get()->path).filename().string());
+namespace {
+bool report_save(bool ok, const std::string& path) {
+  const std::string file = std::filesystem::path(path).filename().string();
+  if(ok) {
+    status_log_set_dirty(false); // 失敗時は未保存のままにする
+    push_status_log(StatusLevel::Success, "保存しました: " + file);
+  } else {
+    push_status_log(StatusLevel::Error, "保存できませんでした: " + file);
+  }
+  return ok;
 }
-void save_project_as(const char* path) {
-  Project::Save(path);
-  status_log_set_dirty(false);
-  push_status_log(StatusLevel::Success, "保存しました: " + std::filesystem::path(path).filename().string());
+} // namespace
+
+bool save_project() {
+  paint_editor().commit_transform(); // 変形の途中の画素をそのまま保存しない
+  const bool ok = Project::Save();
+  return report_save(ok, Project::Get()->path);
+}
+bool save_project_as(const char* path) {
+  paint_editor().commit_transform();
+  return report_save(Project::Save(path), path);
 }
 
-void open_project(const char* path) {
-  Project::Load(path);
+bool open_project(const char* path) {
+  const std::string file = std::filesystem::path(path).filename().string();
+  if(has_unsaved_project_paint()) {
+    push_status_log(StatusLevel::Error, "保存していないペイントがあります。プロジェクトを保存してから開いてください(破棄する場合は新規プロジェクトを作成)");
+    return false;
+  }
+  if(!Project::Load(path)) {
+    push_status_log(StatusLevel::Error, "プロジェクトを開けませんでした: " + file);
+    return false;
+  }
   status_log_set_dirty(false);
-  push_status_log(StatusLevel::Success, "プロジェクトを開きました: " + std::filesystem::path(path).filename().string());
+  push_status_log(StatusLevel::Success, "プロジェクトを開きました: " + file);
+  return true;
 }
 
 // Projectはpygen上シングルトンインスタンスをLuaへ公開していない(beginClassはインスタンス変数アクセサのみ)ため、保存先の有無をLuaから判定するためのヘルパー
@@ -249,7 +278,8 @@ Ref<Entity> duplicate_asset(const Ref<Entity>& src) {
     LOG_F(WARNING, "duplicate_asset: unsupported entity type for '%s'", src->name.c_str());
     return nullptr;
   }
-  clone->guid_ = Project::Get()->entities.size(); // 複製なのでguidは振り直す
+  clone->guid_ = Project::NextEntityGuid(); // 複製なのでguidは振り直す
+  if(src->getType() == EntityType_Paint) static_cast<PaintEntt*>(clone.get())->share_document(static_cast<const PaintEntt&>(*src));
   return clone;
 }
 

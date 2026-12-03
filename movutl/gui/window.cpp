@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <movutl/app/app.hpp>
 #include <movutl/app/app_impl.hpp>
+#include <movutl/app/export_state.hpp>
 #include <movutl/asset/image.hpp>
 #include <movutl/asset/project.hpp>
 #include <movutl/core/command.hpp>
@@ -90,7 +91,7 @@ void GUIManager::init() {
   glfwSetDropCallback(glfw_window, [](GLFWwindow*, int n, const char** paths) {
     for(int i = 0; i < n; i++) {
       LOG_F(INFO, "drop: %s", paths[i]);
-      open_file(paths[i]);
+      if(!drop_paint_file(paths[i])) open_file(paths[i]);
     }
   });
   LOG_F(INFO, "glfw drop callback registered");
@@ -98,13 +99,16 @@ void GUIManager::init() {
   const float fontSize      = 18.0f;
   auto font_path            = fs_get_font_path();
   std::string font_fnames[] = {
-    font_path + "/Meiryo.ttf",
+    fs_get_japanese_font(),
     font_path + "/fa-solid-900.ttf",
   };
 
-  auto font      = io.Fonts->AddFontDefault();
-  font->Scale    = 1.0f;
-  io.FontDefault = io.Fonts->AddFontFromFileTTF(font_fnames[0].c_str(), fontSize, nullptr, io.Fonts->GetGlyphRangesJapanese());
+  auto font   = io.Fonts->AddFontDefault();
+  font->Scale = 1.0f;
+  if(font_fnames[0].empty())
+    LOG_F(WARNING, "日本語フォントが見つかりません");
+  else
+    io.FontDefault = io.Fonts->AddFontFromFileTTF(font_fnames[0].c_str(), fontSize, nullptr, io.Fonts->GetGlyphRangesJapanese());
 
   ImFontConfig config;
   config.MergeMode                    = true;
@@ -248,6 +252,7 @@ void update() {
 }
 
 void GUIManager::terminate() {
+  wait_export_finished(); // 書き出しスレッドがアプリの破棄後もレンダリングやエンコードを続けると落ちる
   detail::AppMain::Get()->render_pool.stop();
   detail::AppMain::Get()->audio_worker.stop();
   detail::AppMain::Get()->audio_player.stop();

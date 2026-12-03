@@ -7,6 +7,8 @@
 #include <movutl/core/command.hpp>
 #include <movutl/core/logger.hpp>
 #include <movutl/gui/paint/document_ui.hpp>
+#include <movutl/gui/paint/editor_state.hpp>
+#include <movutl/gui/workspace_presets.hpp>
 
 namespace mu::detail {
 
@@ -15,6 +17,8 @@ namespace {
 // 再生/停止の実体はAppMain側(app.cpp)が持つ。このコマンドは薄いトグルラッパー
 struct PlayPauseCommand final : mCommand {
   CommandStatus on_start() override {
+    // ペイント系ワークスペースではペイントのタイムラインを操作する
+    if(is_paint_workspace()) return paint_editor().toggle_play() ? CommandStatus::Finished : CommandStatus::Failed;
     auto cmp = Composition::GetActiveComp();
     if(!cmp) return CommandStatus::Failed;
     if(is_playing())
@@ -29,6 +33,7 @@ struct FrameStepCommand final : mCommand {
   explicit FrameStepCommand(int dir) : dir_(dir) {}
 
   CommandStatus on_start() override {
+    if(is_paint_workspace()) return paint_editor().step_frame(dir_) ? CommandStatus::Finished : CommandStatus::Failed;
     auto cmp = Composition::GetActiveComp();
     if(!cmp) return CommandStatus::Failed;
     cmp->frame = std::clamp(cmp->frame.load() + dir_, cmp->fstart, cmp->fend);

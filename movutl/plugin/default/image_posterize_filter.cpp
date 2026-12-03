@@ -92,12 +92,12 @@ bool fn_proc_emboss(void* fp, FilterInData* fpip, const cutil::Prop& p) {
   cv::Mat src;
   fpip->img->to_cv_img(&src);
   cv::Mat gray;
-  cv::cvtColor(src, gray, cv::COLOR_BGRA2GRAY);
+  cv::cvtColor(src, gray, cv::COLOR_RGBA2GRAY);
   cv::Mat kernel = (cv::Mat_<float>(3, 3) << -2, -1, 0, -1, 1, 1, 0, 1, 2);
   cv::Mat embossed;
   cv::filter2D(gray, embossed, -1, kernel, cv::Point(-1, -1), 128);
   cv::Mat out;
-  cv::cvtColor(embossed, out, cv::COLOR_GRAY2BGRA);
+  cv::cvtColor(embossed, out, cv::COLOR_GRAY2RGBA);
   fpip->img->set_cv_img(&out);
   return true;
 }

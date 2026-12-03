@@ -165,7 +165,8 @@ void Composition::insert_entity(Ref<Entity> entt, int layer) {
       this->layers.push_back(TrackLayer());
       layer = this->layers.size() - 1;
     }
-    MU_ASSERT(layer >= 0 && layer <= layers.size());
+    MU_ASSERT(layer >= 0);
+    if(layer >= (int)layers.size()) layers.resize(layer + 1);
     this->layers[layer].entts.push_back(entt);
   }
   invalidate_cache_all();

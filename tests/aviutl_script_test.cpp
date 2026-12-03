@@ -107,7 +107,7 @@ std::vector<int> probe(const std::string& exprs, FilterInData& fin, Image& img) 
   REQUIRE(plg->fn_proc(plg, &fin, cutil::Prop{}));
   std::vector<int> out;
   for(size_t i = 0; i < 4; i++)
-    for(int c = 0; c < 4; c++) out.push_back(img[i][c]);
+    for(int c = 0; c < 4; c++) out.push_back(img[i][c < 3 ? 2 - c : 3]); // putpixeldataはBGRAなので書いたバイト順に戻す
   return out;
 }
 } // namespace
@@ -165,11 +165,12 @@ TEST_CASE("obj.getpixel(x,y): 画素をr,g,b,aまたはcol,aで取得できる(�
   Image img;
   FilterInData fin;
   // probeは2x2に作り直すため、事前に画素を仕込めない。putpixeldataで直前に書いた画素を読み戻して検証する
-  auto v = probe("obj.putpixeldata(string.char(10,20,30,40, 0,0,0,0, 0,0,0,0, 0,0,0,0)) or 0, select(2, obj.getpixel()), obj.getpixel(0, 0, 'col') == 0x0A141E and 1 or 0, (select(2, obj.getpixel(0, 0, 'col'))), (select(3, obj.getpixel(0, 0))), obj.getpixel(5, 5)", fin, img);
+  // putpixeldataはBGRAなので(10,20,30,40)はr=30,g=20,b=10
+  auto v = probe("obj.putpixeldata(string.char(10,20,30,40, 0,0,0,0, 0,0,0,0, 0,0,0,0)) or 0, select(2, obj.getpixel()), obj.getpixel(0, 0, 'col') == 0x1E140A and 1 or 0, (select(2, obj.getpixel(0, 0, 'col'))), (select(3, obj.getpixel(0, 0))), obj.getpixel(5, 5)", fin, img);
   CHECK(v[1] == 2);  // 引数なしのgetpixel()は(w,h)
   CHECK(v[2] == 1);  // "col"は0xRRGGBB
   CHECK(v[3] == 40); // 2値目はa
-  CHECK(v[4] == 30); // 3値目はb
+  CHECK(v[4] == 10); // 3値目はb
   CHECK(v[5] == 0);  // 範囲外は0
 }
 
@@ -188,6 +189,22 @@ TEST_CASE("obj.putpixel: 指定画素だけを書き換え、範囲外は無視�
   CHECK(img(1, 0) == Vec4b(255, 128, 64, 255)); // aの既定は255
   CHECK(img(0, 1) == Vec4b(1, 2, 3, 4));
   CHECK(img(0, 0) == Vec4b(0, 0, 0, 0));
+}
+
+TEST_CASE("obj.getpixeldata/putpixeldata: AviUtl仕様のBGRA順で受け渡す") {
+  std::string text       = "@pixeldataテスト\n"
+                           "local d = obj.getpixeldata()\n"
+                           "assert(d:byte(1) == 30 and d:byte(2) == 20 and d:byte(3) == 10 and d:byte(4) == 40)\n"
+                           "obj.putpixeldata(string.char(1, 2, 3, 4) .. d:sub(5))\n";
+  FilterPluginTable* plg = register_test_script(text, "pixeldataテスト");
+  REQUIRE(plg != nullptr);
+  Image img(2, 1);
+  img.fill_rgba(Vec4b(10, 20, 30, 40));
+  FilterInData fin;
+  fin.img = &img;
+  CHECK(plg->fn_proc(plg, &fin, cutil::Prop{}));
+  CHECK(img(0, 0) == Vec4b(3, 2, 1, 4));
+  CHECK(img(1, 0) == Vec4b(10, 20, 30, 40)); // 往復しても変わらない
 }
 
 TEST_CASE("obj.copypixel: 画素を別位置へコピーし範囲外は無視する") {

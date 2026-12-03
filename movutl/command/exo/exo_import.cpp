@@ -247,9 +247,8 @@ int import_exo_file(const char* path) {
       if(play) a->volume_ = getf(*play, "音量", 100.f);
       ent = a;
     } else if(kind == "画像ファイル") {
-      auto file  = resolve_media_path(get(src, "file"), base_dir);
-      auto img   = Image::Create(stem_of(file).c_str(), file.c_str());
-      img->guid_ = Project::Get()->entities.size();
+      auto file = resolve_media_path(get(src, "file"), base_dir);
+      auto img  = Image::Create(stem_of(file).c_str(), file.c_str());
       apply_standard_draw(*img, draw, ext);
       ent = img;
     } else if(kind == "図形") {
@@ -261,9 +260,7 @@ int import_exo_file(const char* path) {
       shp->size_                     = Vec2(size, size);
       shp->color_                    = parse_color(get(src, "color"), shp->color_);
       apply_standard_draw(*shp, draw, ext);
-      Project::Get()->entities.push_back(shp);
-      shp->guid_ = Project::Get()->entities.size();
-      ent        = shp;
+      ent = shp;
     } else if(kind == "テキスト") {
       auto t         = TextEntt::Create(utf16le_hex_to_utf8(get(src, "text")).c_str(), get(src, "font").c_str());
       t->color_      = parse_color(get(src, "color"), t->color_);
@@ -277,10 +274,7 @@ int import_exo_file(const char* path) {
       t->align_      = std::clamp(geti(src, "align"), 0, 8); // ponytail: 9以降(縦書き)は未対応なので左上〜右下の9通りへ丸める
       t->deco_       = std::clamp(geti(src, "type"), 0, 4);
       apply_standard_draw(*t, draw, ext);
-      // TextEntt::CreateはProject::entitiesへ登録もguid採番もしないため自前で行う
-      Project::Get()->entities.push_back(t);
-      t->guid_ = Project::Get()->entities.size();
-      ent      = t;
+      ent = t;
     } else if(kind == "グループ制御") {
       auto g            = GroupEntt::Create("グループ制御");
       g->pos_           = Vec3(getf(src, "X"), getf(src, "Y"), getf(src, "Z"));

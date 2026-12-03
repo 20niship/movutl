@@ -8,8 +8,7 @@ namespace mu {
 Ref<Camera3D> Camera3D::Create(const char* name) {
   auto c  = cutil::make_ref<Camera3D>();
   c->name = name;
-  Project::Get()->entities.push_back(c);
-  c->guid_ = Project::Get()->entities.size();
+  Project::AddEntity(c);
   return c;
 }
 

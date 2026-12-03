@@ -55,8 +55,11 @@ void init_gui_panels() {
 void update_gui_panels() {
   MOVUTL_ZONE_SCOPED_N("update_gui_panels");
   auto a = GUIManager::Get();
+  // ペイント系のTabはパレットの表示切替に使うので、ImGuiの項目移動に取られないようにする(文字入力中とダイアログ中は除く)
+  const auto& io = ImGui::GetIO();
+  if(is_paint_workspace() && !io.WantTextInput && !io.KeyCtrl && !ImGui::GetTopMostPopupModal()) ImGui::SetKeyOwner(ImGuiKey_Tab, ImHashStr("movutl_paint_tab"));
   for(auto& panel : a->panels) {
-    if(!panel->open || !is_window_in_workspace(panel->window_name)) continue;
+    if(!panel->open || !is_window_in_workspace(panel->window_name) || is_panel_hidden(panel->window_name)) continue;
     const bool disable = is_exporting() && !panel->always_enabled_during_export();
     if(disable) ImGui::BeginDisabled();
     // ドックタブ左の▼(ウィンドウメニュー)と×は使わないので隠して見出しを軽くする(タイムラインは自前のクラス指定で上書きされる)
@@ -90,6 +93,7 @@ const char* get_entt_icon(const Ref<Entity>& entt) {
     case EntityType::EntityType_Camera: return ICON_FA_VIDEO;
     case EntityType::EntityType_Effect: return ICON_FA_PLUG;
     case EntityType::EntityType_Midi: return ICON_FA_KEYBOARD;
+    case EntityType::EntityType_Paint: return ICON_FA_PAINTBRUSH;
     default: return ICON_FA_QUESTION;
   }
   return ICON_FA_QUESTION;
@@ -115,6 +119,7 @@ ImU32 get_entt_color(const Ref<Entity>& entt) {
     case EntityType::EntityType_Camera: return IM_COL32(220, 220, 90, 150);
     case EntityType::EntityType_Effect: return IM_COL32(220, 90, 90, 150);
     case EntityType::EntityType_Midi: return IM_COL32(220, 170, 60, 150);
+    case EntityType::EntityType_Paint: return IM_COL32(230, 100, 140, 150);
     default: return IM_COL32(150, 150, 150, 150);
   }
 }

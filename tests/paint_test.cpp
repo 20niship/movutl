@@ -18,7 +18,7 @@ BrushSettings black(float size) {
   s.color    = Vec4b{0, 0, 0, 255};
   return s;
 }
-void hline(PaintDocument& d, int layer, const BrushSettings& s, float y, float p = 1.0f) {
+void hline(PaintDocument& d, LayerId layer, const BrushSettings& s, float y, float p = 1.0f) {
   VirtualPen{}.draw(d, layer, s, VirtualPen::line(10, y, 90, y, 16, [](float) { return 1.0f; }));
   (void)p;
 }
@@ -48,27 +48,27 @@ TEST_CASE("TiledImage: 描いたタイルだけ確保され、未描画は透明
 
 TEST_CASE("paint: 太さと筆圧") {
   PaintDocument d(100, 100);
-  int l = d.add_layer("a");
+  LayerId l = d.add_layer("a");
   hline(d, l, black(10), 20);
-  CHECK(d.layers[l].img.get(50, 20)[3] == 255);
-  CHECK(d.layers[l].img.get(50, 26)[3] == 0); // 半径5の外
+  CHECK(d.find(l)->img.get(50, 20)[3] == 255);
+  CHECK(d.find(l)->img.get(50, 26)[3] == 0); // 半径5の外
 
-  int l2 = d.add_layer("b");
+  LayerId l2 = d.add_layer("b");
   VirtualPen{}.draw(d, l2, black(10), VirtualPen::line(10, 50, 90, 50, 16, [](float) { return 0.3f; })); // 筆圧0.3 → 直径3
-  CHECK(d.layers[l2].img.get(50, 50)[3] > 200);
-  CHECK(d.layers[l2].img.get(50, 53)[3] == 0);
+  CHECK(d.find(l2)->img.get(50, 50)[3] > 200);
+  CHECK(d.find(l2)->img.get(50, 53)[3] == 0);
 }
 
 TEST_CASE("PaintDocument: ストロークのundo/redo(共通履歴)") {
   PaintDocument d(100, 100);
-  int l = d.add_layer("a");
+  LayerId l = d.add_layer("a");
   hline(d, l, black(8), 30);
-  CHECK(d.layers[l].img.get(50, 30)[3] == 255);
+  CHECK(d.find(l)->img.get(50, 30)[3] == 255);
   CHECK(undo_command());
-  CHECK(d.layers[l].img.get(50, 30)[3] == 0);
-  CHECK(d.layers[l].img.tile_count() == 0);
+  CHECK(d.find(l)->img.get(50, 30)[3] == 0);
+  CHECK(d.find(l)->img.tile_count() == 0);
   CHECK(redo_command());
-  CHECK(d.layers[l].img.get(50, 30)[3] == 255);
+  CHECK(d.find(l)->img.get(50, 30)[3] == 255);
   CHECK(undo_command());
   hline(d, l, black(8), 60);
   CHECK_FALSE(can_redo()); // 新しいストロークでredoは破棄
@@ -76,36 +76,36 @@ TEST_CASE("PaintDocument: ストロークのundo/redo(共通履歴)") {
 
 TEST_CASE("erase: 塗った所だけ消え、undoで戻る") {
   PaintDocument d(100, 100);
-  int l = d.add_layer("a");
+  LayerId l = d.add_layer("a");
   hline(d, l, black(10), 20);
   auto e   = black(10);
   e.engine = "erase";
   hline(d, l, e, 20);
-  CHECK(d.layers[l].img.get(50, 20)[3] == 0);
+  CHECK(d.find(l)->img.get(50, 20)[3] == 0);
   CHECK(undo_command());
-  CHECK(d.layers[l].img.get(50, 20)[3] == 255);
+  CHECK(d.find(l)->img.get(50, 20)[3] == 255);
 }
 
 TEST_CASE("PaintDocument::composite: 不透明度・非表示・下地・合成モード") {
   PaintDocument d(10, 10);
-  int a = d.add_layer("a"), b = d.add_layer("b");
-  d.layers[a].img.at(1, 1) = Vec4b{255, 0, 0, 255};
-  d.layers[b].img.at(1, 1) = Vec4b{0, 0, 255, 255};
-  d.layers[b].opacity      = 0.5f;
+  LayerId a = d.add_layer("a"), b = d.add_layer("b");
+  d.find(a)->img.at(1, 1) = Vec4b{255, 0, 0, 255};
+  d.find(b)->img.at(1, 1) = Vec4b{0, 0, 255, 255};
+  d.find(b)->opacity      = 0.5f;
   PixelBuffer8 out;
   d.composite(out);
   CHECK(out(1, 1)[3] == 255);
   CHECK(out(1, 1)[0] == doctest::Approx(128).epsilon(0.02));
   CHECK(out(1, 1)[2] == doctest::Approx(128).epsilon(0.02));
   CHECK(out(0, 0)[3] == 0);
-  d.layers[b].visible = false;
+  d.find(b)->visible = false;
   d.composite(out, Vec4b{9, 9, 9, 255});
   CHECK(out(1, 1)[0] == 255);
   CHECK(out(0, 0)[0] == 9);
 
-  d.layers[b].visible = true;
-  d.layers[b].opacity = 1.0f;
-  d.layers[b].blend   = Blend_Mul; // 赤 x 青 = 黒
+  d.find(b)->visible = true;
+  d.find(b)->opacity = 1.0f;
+  d.find(b)->blend   = Blend_Mul; // 赤 x 青 = 黒
   d.composite(out);
   CHECK(out(1, 1)[0] == 0);
   CHECK(out(1, 1)[2] == 0);
@@ -113,17 +113,17 @@ TEST_CASE("PaintDocument::composite: 不透明度・非表示・下地・合成�
 
 TEST_CASE("PaintDocument: .mup保存・読込のラウンドトリップと不正ファイル") {
   PaintDocument d(150, 90);
-  int l = d.add_layer("線画");
+  LayerId l = d.add_layer("線画");
   hline(d, l, black(6), 40);
-  d.layers[l].opacity = 0.75f;
-  const auto path     = (std::filesystem::temp_directory_path() / "paint_test.mup").string();
+  d.find(l)->opacity = 0.75f;
+  const auto path    = (std::filesystem::temp_directory_path() / "paint_test.mup").string();
   REQUIRE(d.save(path));
   auto r = PaintDocument::load(path);
   REQUIRE(r);
   CHECK(r->width() == 150);
-  CHECK(r->layers.size() == 1);
-  CHECK(r->layers[0].name == "線画");
-  CHECK(r->layers[0].opacity == 0.75f);
+  CHECK(r->root.children.size() == 1);
+  CHECK(r->root.children[0].name == "線画");
+  CHECK(r->root.children[0].opacity == 0.75f);
   PixelBuffer8 a, b;
   d.composite(a);
   r->composite(b);
@@ -144,14 +144,14 @@ TEST_CASE("ImageTip: 黒=描く、白=描かない。アルファの外は描か
   tip->fill(Vec4b{0, 0, 0, 255});
   (*tip)(0, 0) = Vec4b{255, 255, 255, 255}; // 左上は白=描かない
   PaintDocument d(60, 60);
-  int l           = d.add_layer("a");
+  LayerId l       = d.add_layer("a");
   auto s          = black(20);
   s.tip           = std::make_shared<ImageTip>(tip);
   s.pressure_size = false;
   VirtualPen{}.draw(d, l, s, {{30, 30, 1}});
-  CHECK(d.layers[l].img.get(35, 35)[3] == 255); // 先端の内側
-  CHECK(d.layers[l].img.get(21, 21)[3] == 0);   // 白い左上
-  CHECK(d.layers[l].img.get(45, 30)[3] == 0);   // 先端の外
+  CHECK(d.find(l)->img.get(35, 35)[3] == 255); // 先端の内側
+  CHECK(d.find(l)->img.get(21, 21)[3] == 0);   // 白い左上
+  CHECK(d.find(l)->img.get(45, 30)[3] == 0);   // 先端の外
 }
 
 TEST_CASE("BrushTexture: 紙目の暗い所は乗らず、depth=0で無効") {
@@ -160,12 +160,12 @@ TEST_CASE("BrushTexture: 紙目の暗い所は乗らず、depth=0で無効") {
   (*tex)(1, 0) = Vec4b{0, 0, 0, 255};
   auto run     = [&](float depth) {
     PaintDocument d(40, 40);
-    int l           = d.add_layer("a");
+    LayerId l       = d.add_layer("a");
     auto s          = black(30);
     s.texture.img   = tex;
     s.texture.depth = depth;
     VirtualPen{}.draw(d, l, s, {{20, 20, 1}});
-    return std::make_pair(d.layers[l].img.get(20, 20)[3], d.layers[l].img.get(21, 20)[3]); // 偶数x=白, 奇数x=黒
+    return std::make_pair(d.find(l)->img.get(20, 20)[3], d.find(l)->img.get(21, 20)[3]); // 偶数x=白, 奇数x=黒
   };
   auto [w, b] = run(1.0f);
   CHECK(w == 255);
@@ -177,20 +177,20 @@ TEST_CASE("BrushTexture: 紙目の暗い所は乗らず、depth=0で無効") {
 TEST_CASE("airbrush: ペンを止めている間に濃くなる。paintは変わらない") {
   auto run = [&](const char* engine) {
     PaintDocument d(60, 60);
-    int l           = d.add_layer("a");
+    LayerId l       = d.add_layer("a");
     auto s          = black(20);
     s.engine        = engine;
     s.opacity       = 0.2f;
     s.airbrush_rate = 8.0f;
     VirtualPen{}.draw(d, l, s, {{30, 30, 1}}, 1.0f);
-    return d.layers[l].img.get(30, 30)[3];
+    return d.find(l)->img.get(30, 30)[3];
   };
   CHECK(run("airbrush") > run("paint") + 100);
 }
 
 TEST_CASE("tone: 濃さが網点の面積で表現され、値は2値のみ") {
   PaintDocument d(100, 40);
-  int l              = d.add_layer("a");
+  LayerId l          = d.add_layer("a");
   auto s             = black(30);
   s.engine           = "tone";
   s.pressure_opacity = true;
@@ -200,7 +200,7 @@ TEST_CASE("tone: 濃さが網点の面積で表現され、値は2値のみ") {
   int on_left = 0, on_right = 0;
   for(int y = 8; y < 32; y++) {
     for(int x = 0; x < 100; x++) {
-      const int a = d.layers[l].img.get(x, y)[3];
+      const int a = d.find(l)->img.get(x, y)[3];
       CHECK((a == 0 || a == 255));
       if(a == 255) (x < 50 ? on_left : on_right)++;
     }
@@ -211,7 +211,7 @@ TEST_CASE("tone: 濃さが網点の面積で表現され、値は2値のみ") {
 TEST_CASE("particle: 同じseedで同じ結果、粒が撒かれる") {
   auto run = [&](uint32_t seed) {
     PaintDocument d(80, 80);
-    int l     = d.add_layer("a");
+    LayerId l = d.add_layer("a");
     auto s    = black(40);
     s.engine  = "particle";
     s.seed    = seed;
@@ -228,7 +228,7 @@ TEST_CASE("particle: 同じseedで同じ結果、粒が撒かれる") {
 
 TEST_CASE("watercolor: 下地と混ざり、ストローク終了時に確定する") {
   PaintDocument d(60, 60);
-  int l     = d.add_layer("a");
+  LayerId l = d.add_layer("a");
   auto red  = black(40);
   red.color = Vec4b{255, 0, 0, 255};
   VirtualPen{}.draw(d, l, red, {{30, 30, 1}});
@@ -238,13 +238,13 @@ TEST_CASE("watercolor: 下地と混ざり、ストローク終了時に確定す
   s.water_mix = 0.5f;
   d.begin_stroke(l, s);
   d.add_sample({30, 30, 1});
-  CHECK(d.layers[l].img.get(30, 30)[2] == 0); // end()前はまだ下地のまま
+  CHECK(d.find(l)->img.get(30, 30)[2] == 0); // end()前はまだ下地のまま
   push_paint_edit(d.end_stroke());
-  const Vec4b c = d.layers[l].img.get(30, 30);
+  const Vec4b c = d.find(l)->img.get(30, 30);
   CHECK(c[0] > 80);
   CHECK(c[2] > 80);      // 赤と青が混ざって紫寄り
   CHECK(undo_command()); // 水彩もundoで戻る
-  CHECK(d.layers[l].img.get(30, 30)[2] == 0);
+  CHECK(d.find(l)->img.get(30, 30)[2] == 0);
 }
 
 TEST_CASE("pattern: キャンバス座標に固定されたパターンが貼られる") {
@@ -252,22 +252,21 @@ TEST_CASE("pattern: キャンバス座標に固定されたパターンが貼ら
   (*pat)(0, 0) = Vec4b{255, 0, 0, 255};
   (*pat)(1, 0) = Vec4b{0, 255, 0, 255};
   PaintDocument d(40, 40);
-  int l     = d.add_layer("a");
+  LayerId l = d.add_layer("a");
   auto s    = black(30);
   s.engine  = "pattern";
   s.pattern = pat;
   VirtualPen{}.draw(d, l, s, {{20, 20, 1}});
-  CHECK(d.layers[l].img.get(20, 20)[0] == 255);
-  CHECK(d.layers[l].img.get(21, 20)[1] == 255);
+  CHECK(d.find(l)->img.get(20, 20)[0] == 255);
+  CHECK(d.find(l)->img.get(21, 20)[1] == 255);
 }
 
 TEST_CASE("Selection: 選択範囲の外には全ての描画方式で書き込まれない") {
   for(const char* engine : {"paint", "erase", "airbrush", "pattern", "tone", "particle", "watercolor"}) {
     PaintDocument d(80, 80);
-    int l                    = d.add_layer("a");
-    d.layers[l].img.at(5, 5) = Vec4b{0, 0, 0, 255}; // 選択外にある既存の画素(消しゴムが触っても消えない)
-    auto sel                 = Selection::rect(80, 80, 40, 0, 80, 80);
-    d.set_clip(&sel);
+    LayerId l               = d.add_layer("a");
+    d.find(l)->img.at(5, 5) = Vec4b{0, 0, 0, 255}; // 選択外にある既存の画素(消しゴムが触っても消えない)
+    d.set_selection(Selection::rect(80, 80, 40, 0, 80, 80));
     auto s       = black(40);
     s.engine     = engine;
     auto pat     = std::make_shared<PixelBuffer8>(1, 1);
@@ -278,12 +277,12 @@ TEST_CASE("Selection: 選択範囲の外には全ての描画方式で書き込�
     for(int y = 0; y < 80; y++)
       for(int x = 0; x < 80; x++) {
         if(x == 5 && y == 5) continue;
-        if(d.layers[l].img.get(x, y)[3] > 0) (x < 40 ? outside : inside) = true;
+        if(d.find(l)->img.get(x, y)[3] > 0) (x < 40 ? outside : inside) = true;
       }
     CAPTURE(engine);
     CHECK_FALSE(outside);
     if(std::string(engine) != "erase") CHECK(inside);
-    CHECK(d.layers[l].img.get(5, 5)[3] == 255);
+    CHECK(d.find(l)->img.get(5, 5)[3] == 255);
   }
 }
 
@@ -306,13 +305,13 @@ TEST_CASE("StrokeRegistry: 自作のStroke派生クラスを登録して使え�
   REQUIRE(StrokeRegistry::Get().register_type(t));
 
   PaintDocument d(10, 10);
-  int l    = d.add_layer("a");
-  auto s   = black(5);
-  s.engine = "test_red";
+  LayerId l = d.add_layer("a");
+  auto s    = black(5);
+  s.engine  = "test_red";
   VirtualPen{}.draw(d, l, s, {{3, 4, 1}});
-  CHECK(d.layers[l].img.get(3, 4)[0] == 255);
+  CHECK(d.find(l)->img.get(3, 4)[0] == 255);
   CHECK(undo_command()); // 自作ブラシでもundoできる
-  CHECK(d.layers[l].img.get(3, 4)[3] == 0);
+  CHECK(d.find(l)->img.get(3, 4)[3] == 0);
 
   s.engine = "no_such_brush";
   CHECK_FALSE(d.begin_stroke(l, s));
@@ -324,17 +323,17 @@ TEST_CASE("ブラシプラグイン: brush_sample.msoを読み込むと\"cross\"
   auto names = StrokeRegistry::Get().list();
   REQUIRE(std::find(names.begin(), names.end(), "cross") != names.end());
   PaintDocument d(30, 30);
-  int l    = d.add_layer("a");
-  auto s   = black(5);
-  s.engine = "cross";
+  LayerId l = d.add_layer("a");
+  auto s    = black(5);
+  s.engine  = "cross";
   cutil::Prop params;
   params.set<int32_t>("arm", 4);
   s.params = params;
   VirtualPen{}.draw(d, l, s, {{15, 15, 1}});
-  CHECK(d.layers[l].img.get(15, 15)[3] == 255);
-  CHECK(d.layers[l].img.get(19, 15)[3] == 255); // 腕4px
-  CHECK(d.layers[l].img.get(20, 15)[3] == 0);
-  CHECK(d.layers[l].img.get(17, 17)[3] == 0); // 斜めは塗らない
+  CHECK(d.find(l)->img.get(15, 15)[3] == 255);
+  CHECK(d.find(l)->img.get(19, 15)[3] == 255); // 腕4px
+  CHECK(d.find(l)->img.get(20, 15)[3] == 0);
+  CHECK(d.find(l)->img.get(17, 17)[3] == 0); // 斜めは塗らない
 }
 
 // ---- 仮想ペンで色々なブラシを動かして、見られる画像に書き出す ----
@@ -342,7 +341,7 @@ TEST_CASE("仮想ペンギャラリー: 各ブラシで描いてbuild/paint_gall
   detail::init_external_plugins();
   constexpr int W = 1000, H = 1250, ROW = 70;
   PaintDocument d(W, H);
-  int paper = d.add_layer("下書き"), ink = d.add_layer("ペン");
+  LayerId paper = d.add_layer("下書き"), ink = d.add_layer("ペン");
   VirtualPen pen;
   auto at   = [&](int row) { return ROW * row + ROW / 2.0f; };
   auto wave = [&](int row, VirtualPen::Pressure p = VirtualPen::bell) { return VirtualPen::wave(40, W - 40, at(row), 14, 2.5f, 160, p); };
@@ -453,12 +452,11 @@ TEST_CASE("仮想ペンギャラリー: 各ブラシで描いてbuild/paint_gall
     params.set<int32_t>("arm", 5);
     s.params = params;
     pen.draw(d, ink, s, wave(row++, VirtualPen::full));
-    auto sel = Selection::rect(W, H, W / 2, 0, W, H);
-    d.set_clip(&sel);
+    d.set_selection(Selection::rect(W, H, W / 2, 0, W, H));
     auto t  = black(34);
     t.color = Vec4b{120, 40, 160, 255};
     pen.draw(d, ink, t, wave(row++));
-    d.set_clip(nullptr);
+    d.deselect();
   }
   { // 15: 渦巻き(筆圧が弱→強→弱)
     auto s  = black(18);
@@ -466,7 +464,7 @@ TEST_CASE("仮想ペンギャラリー: 各ブラシで描いてbuild/paint_gall
     pen.draw(d, ink, s, VirtualPen::spiral(W / 2.0f, at(row) + ROW * 0.5f, 4, 60, 4, 400, VirtualPen::bell));
   }
 
-  CHECK(d.layers[ink].img.tile_count() > 20);
+  CHECK(d.find(ink)->img.tile_count() > 20);
   (void)paper;
 
   PixelBuffer8 out;

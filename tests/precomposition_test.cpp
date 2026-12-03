@@ -47,7 +47,7 @@ TEST_CASE("映像プリコンポジション: 左右にCompoRefEnttを配置し�
 
   // Precomp2: ShapeEnttのみで構成し、厳密な色比較を可能にする
   auto precomp2 = make_compo("Precomp2", 102, 400, 400, 30);
-  auto rect2    = make_fill_rect("rect2", Vec2(400, 400), Vec4b(0, 255, 0, 255), 0, 29); // BGRA順: 緑
+  auto rect2    = make_fill_rect("rect2", Vec2(400, 400), Vec4b(0, 255, 0, 255), 0, 29); // 緑
   precomp2->insert_entity(rect2);
   Project::Get()->compos_.push_back(precomp2);
 
@@ -88,9 +88,9 @@ TEST_CASE("映像プリコンポジション: start_frame/speedオフセット�
 
   // Sub: frame 0-9=赤, 10-19=緑, 20-29=青の四角を同じ位置に重ねる(可視フレームで切り替わる)
   auto sub = make_compo("Sub", 201, 100, 100, 30);
-  sub->insert_entity(make_fill_rect("red", Vec2(100, 100), Vec4b(0, 0, 255, 255), 0, 9));     // BGRA: 赤
-  sub->insert_entity(make_fill_rect("green", Vec2(100, 100), Vec4b(0, 255, 0, 255), 10, 19)); // BGRA: 緑
-  sub->insert_entity(make_fill_rect("blue", Vec2(100, 100), Vec4b(255, 0, 0, 255), 20, 29));  // BGRA: 青
+  sub->insert_entity(make_fill_rect("red", Vec2(100, 100), Vec4b(255, 0, 0, 255), 0, 9));     // 赤
+  sub->insert_entity(make_fill_rect("green", Vec2(100, 100), Vec4b(0, 255, 0, 255), 10, 19)); // 緑
+  sub->insert_entity(make_fill_rect("blue", Vec2(100, 100), Vec4b(0, 0, 255, 255), 20, 29));  // 青
   Project::Get()->compos_.push_back(sub);
 
   auto main             = make_compo("Main", 2, 100, 100, 30);
@@ -118,16 +118,16 @@ TEST_CASE("映像プリコンポジション: start_frame/speedオフセット�
   // main_frame=10 -> sub_frame = 10 + 10 = 20 -> 青
   Ref<Image> out10;
   REQUIRE(renderer.render_frame(main.get(), 10, out10));
-  CHECK(out10->rgba(50, 50) == Vec4b(255, 0, 0, 255));
+  CHECK(out10->rgba(50, 50) == Vec4b(0, 0, 255, 255));
 }
 
 TEST_CASE("映像プリコンポジション: start_frame/speedオフセットで参照先の異なるフレームが選ばれる(speed=0.5)") {
   Project::New();
 
   auto sub = make_compo("Sub", 202, 100, 100, 30);
-  sub->insert_entity(make_fill_rect("red", Vec2(100, 100), Vec4b(0, 0, 255, 255), 0, 9));
+  sub->insert_entity(make_fill_rect("red", Vec2(100, 100), Vec4b(255, 0, 0, 255), 0, 9));
   sub->insert_entity(make_fill_rect("green", Vec2(100, 100), Vec4b(0, 255, 0, 255), 10, 19));
-  sub->insert_entity(make_fill_rect("blue", Vec2(100, 100), Vec4b(255, 0, 0, 255), 20, 29));
+  sub->insert_entity(make_fill_rect("blue", Vec2(100, 100), Vec4b(0, 0, 255, 255), 20, 29));
   Project::Get()->compos_.push_back(sub);
 
   auto main             = make_compo("Main", 3, 100, 100, 30);
@@ -155,7 +155,7 @@ TEST_CASE("映像プリコンポジション: start_frame/speedオフセット�
   // main_frame=20 -> sub_frame = 10 + round(20*0.5) = 20 -> 青
   Ref<Image> out20;
   REQUIRE(renderer.render_frame(main.get(), 20, out20));
-  CHECK(out20->rgba(50, 50) == Vec4b(255, 0, 0, 255));
+  CHECK(out20->rgba(50, 50) == Vec4b(0, 0, 255, 255));
 }
 
 TEST_CASE("音声プリコンポジション: 2つのPrecompの音声を合成した結果はそれぞれ単体をミックスした結果の和になる") {
@@ -256,7 +256,7 @@ TEST_CASE("プリコンポジション合成: ネストされたComposition内�
 
   // Main: 下レイヤーに全面塗りつぶしの背景、上レイヤーにCompoRefEnttを重ねる。修正前は背景が不透明黒で覆われて見えなくなる
   auto main = make_compo("Main", 6, 200, 200, 30);
-  main->insert_entity(make_fill_rect("bg", Vec2(200, 200), Vec4b(0, 0, 255, 255), 0, 29)); // BGRA: 赤
+  main->insert_entity(make_fill_rect("bg", Vec2(200, 200), Vec4b(255, 0, 0, 255), 0, 29)); // 赤
   auto ref              = cutil::make_ref<CompoRefEntt>();
   ref->pos_             = Vec3(0, 0, 0);
   ref->target_comp_guid = 601;
@@ -268,7 +268,7 @@ TEST_CASE("プリコンポジション合成: ネストされたComposition内�
   Ref<Image> out;
   REQUIRE(renderer.render_frame(main.get(), 0, out));
 
-  CHECK(out->rgba(150, 150) == Vec4b(0, 0, 255, 255)); // Subの矩形が無い領域はMainの背景(赤)が透けて見える
+  CHECK(out->rgba(150, 150) == Vec4b(255, 0, 0, 255)); // Subの矩形が無い領域はMainの背景(赤)が透けて見える
   CHECK(out->rgba(25, 25) == Vec4b(0, 255, 0, 255));   // Subの矩形(0,0)-(50,50)の内側は緑
 }
 
@@ -276,11 +276,11 @@ TEST_CASE("キャッシュ無効化伝播: 参照先変更後の再レンダリ�
   Project::New();
 
   auto sub1 = make_compo("Sub1", 701, 100, 100, 30);
-  sub1->insert_entity(make_fill_rect("red", Vec2(100, 100), Vec4b(0, 0, 255, 255), 0, 29));
+  sub1->insert_entity(make_fill_rect("red", Vec2(100, 100), Vec4b(255, 0, 0, 255), 0, 29));
   Project::Get()->compos_.push_back(sub1);
 
   auto sub2 = make_compo("Sub2", 702, 100, 100, 30);
-  sub2->insert_entity(make_fill_rect("blue", Vec2(100, 100), Vec4b(255, 0, 0, 255), 0, 29));
+  sub2->insert_entity(make_fill_rect("blue", Vec2(100, 100), Vec4b(0, 0, 255, 255), 0, 29));
   Project::Get()->compos_.push_back(sub2);
 
   auto main             = make_compo("Main", 7, 100, 100, 30);
@@ -294,7 +294,7 @@ TEST_CASE("キャッシュ無効化伝播: 参照先変更後の再レンダリ�
   CPURenderer renderer;
   Ref<Image> out1;
   REQUIRE(renderer.render_frame(main.get(), 0, out1));
-  CHECK(out1->rgba(50, 50) == Vec4b(0, 0, 255, 255)); // Sub1=赤
+  CHECK(out1->rgba(50, 50) == Vec4b(255, 0, 0, 255)); // Sub1=赤
 
   // 参照先変更時はインスペクタと同様に呼び出し元がキャッシュ無効化する責務を持つ
   ref->target_comp_guid = 702;
@@ -302,14 +302,14 @@ TEST_CASE("キャッシュ無効化伝播: 参照先変更後の再レンダリ�
 
   Ref<Image> out2;
   REQUIRE(renderer.render_frame(main.get(), 0, out2));
-  CHECK(out2->rgba(50, 50) == Vec4b(255, 0, 0, 255)); // Sub2=青に切り替わる
+  CHECK(out2->rgba(50, 50) == Vec4b(0, 0, 255, 255)); // Sub2=青に切り替わる
 }
 
 TEST_CASE("キャッシュ無効化伝播: 参照先Compositionの中身変更がMain側のキャッシュにも反映される") {
   Project::New();
 
   auto sub = make_compo("Sub", 801, 100, 100, 30);
-  sub->insert_entity(make_fill_rect("red", Vec2(100, 100), Vec4b(0, 0, 255, 255), 0, 29));
+  sub->insert_entity(make_fill_rect("red", Vec2(100, 100), Vec4b(255, 0, 0, 255), 0, 29));
   Project::Get()->compos_.push_back(sub);
 
   auto main             = make_compo("Main", 8, 100, 100, 30);
@@ -323,7 +323,7 @@ TEST_CASE("キャッシュ無効化伝播: 参照先Compositionの中身変更�
   CPURenderer renderer;
   Ref<Image> out1;
   REQUIRE(renderer.render_frame(main.get(), 0, out1));
-  CHECK(out1->rgba(50, 50) == Vec4b(0, 0, 255, 255)); // 変更前は赤一色
+  CHECK(out1->rgba(50, 50) == Vec4b(255, 0, 0, 255)); // 変更前は赤一色
 
   // Sub側にEntityを追加(insert_entity内でMain側のキャッシュも伝播無効化されるはず)
   auto green  = make_fill_rect("green", Vec2(30, 30), Vec4b(0, 255, 0, 255), 0, 29);
@@ -333,7 +333,7 @@ TEST_CASE("キャッシュ無効化伝播: 参照先Compositionの中身変更�
   Ref<Image> out2;
   REQUIRE(renderer.render_frame(main.get(), 0, out2));
   CHECK(out2->rgba(15, 15) == Vec4b(0, 255, 0, 255)); // 新しく追加された緑が反映される
-  CHECK(out2->rgba(50, 50) == Vec4b(0, 0, 255, 255)); // 追加範囲外は変わらず赤
+  CHECK(out2->rgba(50, 50) == Vec4b(255, 0, 0, 255)); // 追加範囲外は変わらず赤
 }
 
 TEST_CASE("循環参照ガード: 自己参照するCompoRefEnttがあってもクラッシュ・無限ループせず完了する") {

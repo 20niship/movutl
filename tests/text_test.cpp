@@ -39,7 +39,7 @@ TEST_CASE("TextEntt::Create") {
   }
 
   SUBCASE("有効なフォント指定はそのまま使われる") {
-    const std::string meiryo = fs_get_font_path() + "/Meiryo.ttf";
+    const std::string meiryo = fs_get_japanese_font();
     auto t                   = TextEntt::Create("hello", meiryo.c_str());
     REQUIRE(t != nullptr);
     CHECK(t->font == meiryo);
@@ -69,7 +69,7 @@ TEST_CASE("FontRenderManager::renderText") {
   }
 
   SUBCASE("バンドルフォントで日本語テキストを描画できる") {
-    const std::string meiryo = fs_get_font_path() + "/Meiryo.ttf";
+    const std::string meiryo = fs_get_japanese_font();
     if(!fs_exists(meiryo)) return; // フォントがない環境はスキップ
     auto img = cutil::make_ref<Image>();
     CHECK(detail::FontRenderManager::renderText(img.get(), "こんにちは 世界", meiryo.c_str()));
@@ -80,7 +80,7 @@ TEST_CASE("FontRenderManager::renderText") {
 }
 
 namespace {
-std::string bundled_font() { return fs_get_font_path() + "/Meiryo.ttf"; }
+std::string bundled_font() { return fs_get_japanese_font(); }
 Ref<Image> render_style(const char* text, const detail::TextStyle& st) {
   auto img = cutil::make_ref<Image>();
   detail::FontRenderManager::renderText(img.get(), text, bundled_font().c_str(), st);

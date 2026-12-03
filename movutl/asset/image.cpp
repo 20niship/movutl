@@ -31,7 +31,7 @@ void Image::set_cv_img(const cv::Mat* cv_img) {
   if(cv_img->channels() == 4)
     out = *cv_img;
   else
-    cv::cvtColor(*cv_img, out, cv::COLOR_BGR2BGRA);
+    cv::cvtColor(*cv_img, out, cv::COLOR_BGR2RGBA); // 3chはOpenCVのBGR、4chはImageと同じRGBA
 
   MU_ASSERT(cv_img->rows > 0 && cv_img->cols > 0);
   MU_ASSERT(cv_img->channels() == 1 || cv_img->channels() == 3 || cv_img->channels() == 4);
@@ -336,9 +336,7 @@ Ref<Image> Image::Create(const char* name, const char* path) {
   MU_ASSERT(name);
   auto img  = cutil::make_ref<Image>();
   img->name = name;
-  auto pj   = Project::Get();
-  MU_ASSERT(pj);
-  pj->entities.push_back(img);
+  Project::AddEntity(img);
   if(path && path[0] != '\0') img->load_file(path);
   return img;
 }
@@ -350,17 +348,14 @@ Ref<Image> Image::Create(const char* name, int w, int h, ImageFormat format, boo
   img->name = name;
   img->fmt  = format;
   img->resize(w, h);
-  if(add_to_pj) {
-    auto pj = Project::Get();
-    MU_ASSERT(pj);
-    pj->entities.push_back(img);
-  }
+  if(add_to_pj) Project::AddEntity(img);
   return img;
 }
 
 void Image::imshow(const char* name) const {
   cv::Mat cv_img;
   to_cv_img(&cv_img);
+  cv::cvtColor(cv_img, cv_img, cv::COLOR_RGBA2BGRA); // OpenCVの表示はBGR順
   cv::imshow(name, cv_img);
 }
 

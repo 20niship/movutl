@@ -8,8 +8,7 @@ namespace mu {
 Ref<SceneChangeEntt> SceneChangeEntt::Create(const char* name) {
   auto s  = cutil::make_ref<SceneChangeEntt>();
   s->name = name;
-  Project::Get()->entities.push_back(s);
-  s->guid_ = Project::Get()->entities.size();
+  Project::AddEntity(s);
   return s;
 }
 

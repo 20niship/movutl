@@ -20,6 +20,10 @@ void init_workspaces(); // 4つのワークスペースとペイント系のプ�
 bool is_window_in_workspace(const std::string& window_name);
 bool is_paint_workspace(); // 現在のワークスペースがキャンバスを持つ(Ctrl+S等の対象がキャンバスになる)
 
+bool toggle_palettes();                               // Tab: キャンバス以外のパレットを隠す/戻す(ダイアログ表示中は何もしない)。ペイント系以外はfalse
+bool palettes_hidden();                               // 隠している(ペイント系ワークスペースのみ)
+bool is_panel_hidden(const std::string& window_name); // 毎フレーム、パネルを描く前に呼んで隠すものを飛ばす
+
 void init_workspace_settings();  // 現在のワークスペース名をimgui.iniに保存するハンドラを登録する
 void switch_pending_workspace(); // 毎フレームImGui::NewFrame()の前に呼ぶ
 void build_workspace_layout();   // 現在のワークスペースの初期配置を組む(DockSpace生成後に呼ぶ)

@@ -29,8 +29,7 @@ MidiEntt::~MidiEntt() {
 Ref<MidiEntt> MidiEntt::Create(const char* name) {
   auto m  = cutil::make_ref<MidiEntt>();
   m->name = name;
-  Project::Get()->entities.push_back(m);
-  m->guid_ = Project::Get()->entities.size();
+  Project::AddEntity(m);
   return m;
 }
 

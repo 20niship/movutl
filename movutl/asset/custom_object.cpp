@@ -32,8 +32,7 @@ Ref<CustomObjectEntt> CustomObjectEntt::Create(const char* name, const std::stri
   e->name         = name;
   for(auto& tr : def->tracks) e->params_.set<float>(tr.name.c_str(), tr.default_value);
   for(auto& ch : def->checks) e->params_.set<bool>(ch.name.c_str(), ch.default_value);
-  Project::Get()->entities.push_back(e);
-  e->guid_ = Project::Get()->entities.size();
+  Project::AddEntity(e);
   return e;
 }
 

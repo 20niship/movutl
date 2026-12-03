@@ -262,7 +262,7 @@ static bool fn_write_frame(void* handle, const Image* img, int) {
   if(handle == nullptr || img == nullptr) return false;
   auto h = (VideoExportHandle*)handle;
 
-  h->sws = sws_getCachedContext(h->sws, h->width, h->height, AV_PIX_FMT_BGRA, h->width, h->height, h->enc_ctx->pix_fmt, SWS_BILINEAR, nullptr, nullptr, nullptr);
+  h->sws = sws_getCachedContext(h->sws, h->width, h->height, AV_PIX_FMT_RGBA, h->width, h->height, h->enc_ctx->pix_fmt, SWS_BILINEAR, nullptr, nullptr, nullptr);
   if(h->sws == nullptr) return false;
 
   const uint8_t* src_data[1] = {(const uint8_t*)&(*img)[0]};

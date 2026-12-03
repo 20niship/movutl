@@ -99,11 +99,11 @@ bool fn_proc_edge_detect(void* fp, FilterInData* fpip, const cutil::Prop& p) {
   cv::Mat src;
   fpip->img->to_cv_img(&src);
   cv::Mat gray;
-  cv::cvtColor(src, gray, cv::COLOR_BGRA2GRAY);
+  cv::cvtColor(src, gray, cv::COLOR_RGBA2GRAY);
   cv::Mat edges;
   cv::Canny(gray, edges, threshold * 0.5, threshold);
   cv::Mat out;
-  cv::cvtColor(edges, out, cv::COLOR_GRAY2BGRA);
+  cv::cvtColor(edges, out, cv::COLOR_GRAY2RGBA);
   fpip->img->set_cv_img(&out);
   return true;
 }

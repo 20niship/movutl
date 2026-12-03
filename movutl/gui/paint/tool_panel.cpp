@@ -15,6 +15,13 @@ const char* tool_icon(const std::string& id) {
   if(id == "deco") return ICON_FA_WAND_MAGIC_SPARKLES;
   if(id == "eraser") return ICON_FA_ERASER;
   if(id == "eyedropper") return ICON_FA_EYE_DROPPER;
+  if(id == "fill") return ICON_FA_FILL_DRIP;
+  if(id == "select_rect") return ICON_FA_VECTOR_SQUARE;
+  if(id == "select_lasso") return ICON_FA_DRAW_POLYGON;
+  if(id == "wand") return ICON_FA_WAND_MAGIC;
+  if(id == "move_layer") return ICON_FA_UP_DOWN_LEFT_RIGHT;
+  if(id == "crop") return ICON_FA_CROP_SIMPLE;
+  if(id == "transform") return ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER;
   return ICON_FA_QUESTION;
 }
 
@@ -37,8 +44,12 @@ void ToolPanel::Update() {
       if(ImGui::Button((std::string(tool_icon(t->id)) + "##" + t->id).c_str(), ImVec2(size, size))) st.tools.select(t->id);
       if(selected) ImGui::PopStyleColor();
       std::string key = t->key;
-      for(char& c : key) c = (char)std::toupper((unsigned char)c);
-      ImGui::SetItemTooltip("%s (%s)", t->name.c_str(), key.c_str());
+      for(size_t i = 0; i < key.size(); i++) // "shift+c" → "Shift+C"
+        if(i == 0 || key[i - 1] == '+') key[i] = (char)std::toupper((unsigned char)key[i]);
+      if(key.empty())
+        ImGui::SetItemTooltip("%s", t->name.c_str());
+      else
+        ImGui::SetItemTooltip("%s (%s)", t->name.c_str(), key.c_str());
     }
   }
   ImGui::End();

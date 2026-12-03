@@ -9,9 +9,9 @@
 namespace mu {
 
 static std::string find_default_font() {
-  /// 1. バンドルフォント (assets/fonts/) を優先
-  const std::string bundled = fs_get_font_path() + "/Meiryo.ttf";
-  if(fs_exists(bundled)) return bundled;
+  /// 1. 日本語フォント(assets/fonts/Meiryo.ttfかOS標準)を優先
+  const std::string japanese = fs_get_japanese_font();
+  if(!japanese.empty()) return japanese;
 
   /// 2. システムフォントから選択(明朝を優先、なければ最初のもの)
   const auto all_fonts = get_available_fonts();
@@ -107,6 +107,7 @@ Ref<TextEntt> TextEntt::Create(const char* text, const char* font) {
   } else {
     ent->font = find_default_font();
   }
+  Project::AddEntity(ent);
   return ent;
 }
 

@@ -45,7 +45,7 @@ struct VirtualPen {
   }
 
   // ペンを下ろし、pathを順に動かし(毎サンプルtick)、最後にhold_sec秒止めてから上げる
-  void draw(PaintDocument& d, int layer, const BrushSettings& s, const std::vector<PenSample>& path, float hold_sec = 0.0f) const {
+  void draw(PaintDocument& d, LayerId layer, const BrushSettings& s, const std::vector<PenSample>& path, float hold_sec = 0.0f) const {
     REQUIRE(d.begin_stroke(layer, s));
     for(const auto& p : path) {
       d.add_sample(p);

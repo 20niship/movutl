@@ -11,7 +11,7 @@ public:
   using Tool::Tool;
   bool uses_brush() const override { return true; }
   bool press(const ToolContext& c, const PenSample& p) override {
-    if(!c.doc->begin_stroke(c.layer, c.brush)) return false;
+    if(!c.doc->begin_stroke(c.layer, c.brush, c.on_mask)) return false;
     stabilizer_ = Stabilizer(c.brush.stabilization);
     c.doc->add_sample(stabilizer_.add(p));
     return true;

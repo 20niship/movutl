@@ -23,6 +23,7 @@
 #include <movutl/asset/midi.hpp>
 #endif
 #include <movutl/asset/movie.hpp>
+#include <movutl/asset/paint.hpp>
 #include <movutl/asset/scene_change.hpp>
 #include <movutl/asset/shape.hpp>
 #include <movutl/asset/text.hpp>
@@ -42,6 +43,7 @@ Ref<Entity> Entity::CreateEntity(const char* name, EntityType type) {
     case EntityType_Polygon: e = cutil::make_ref<ShapeEntt>(); break;
     case EntityType_Camera: e = cutil::make_ref<Camera3D>(); break;
     case EntityType_SceneChange: e = cutil::make_ref<SceneChangeEntt>(); break;
+    case EntityType_Paint: e = cutil::make_ref<PaintEntt>(); break;
     // 1個のフラグで複数のLuaスクリプトを表すため、実体はsetProps()内でscript_name経由でdef_を再解決する(ここではdef_未設定のまま生成するだけでよい)
     case EntityType_Custom: e = cutil::make_ref<CustomObjectEntt>(); break;
     case EntityType_Scene: e = cutil::make_ref<CompoRefEntt>(); break;
@@ -56,8 +58,7 @@ Ref<Entity> Entity::CreateEntity(const char* name, EntityType type) {
     return nullptr;
   }
   e->name = name;
-  Project::Get()->entities.push_back(e);
-  e->guid_ = Project::Get()->entities.size();
+  Project::AddEntity(e);
   return e;
 }
 
@@ -88,7 +89,8 @@ cutil::Prop Entity::getSaveProps() const {
   for(size_t i = 0; i < filters_.size(); i++) {
     const auto& f = filters_[i];
     cutil::Prop fp;
-    fp.set<int32_t>("plugin_guid", (int32_t)(f.plg_ ? f.plg_->guid : 0));
+    fp.set<int32_t>("plugin_guid", (int32_t)(f.plg_ ? f.plg_->guid : 0));            // 旧版が読むための下位32bit
+    fp.set<std::string>("plugin_guid64", std::to_string(f.plg_ ? f.plg_->guid : 0)); // cutilに64bit整数型が無いため文字列
     fp.set<bool>("enabled", f.enabled);
     fp.set_child("anim_params", f.props.save());
     filters_p.set_child(("filter_" + std::to_string(i)).c_str(), fp);
@@ -117,17 +119,20 @@ Ref<Entity> Entity::fromSaveProps(const cutil::Prop& p) {
     int32_t count         = cutil::get_or<int32_t>(filters_p, "count", 0);
     auto* main            = detail::AppMain::Get();
     for(int32_t i = 0; i < count; i++) {
-      const auto& fp = filters_p.get_child(("filter_" + std::to_string(i)).c_str());
-      int32_t guid   = cutil::get_or<int32_t>(fp, "plugin_guid", 0);
+      const auto& fp    = filters_p.get_child(("filter_" + std::to_string(i)).c_str());
+      int32_t guid      = cutil::get_or<int32_t>(fp, "plugin_guid", 0);
+      const auto guid64 = cutil::get_or<std::string>(fp, "plugin_guid64", "");
+      // 旧ファイルは下位32bitしか無く音声と映像のフィルタが衝突するので、Entityの種類で絞る
+      const bool audio = type & (EntityType_Audio | EntityType_SceneAudio | EntityType_Midi);
       FilterParam f;
       for(auto& plg : main->filters) {
-        if((int32_t)plg.guid == guid) {
+        if(guid64.empty() ? (int32_t)plg.guid == guid && (plg.flag == FilterAudioOnly) == audio : std::to_string(plg.guid) == guid64) {
           f.plg_ = &plg;
           break;
         }
       }
       if(!f.plg_) {
-        LOG_F(WARNING, "Entity::fromSaveProps: filter plugin (guid=%d) not found, skipping", guid);
+        LOG_F(WARNING, "Entity::fromSaveProps: filter plugin (guid=%d/%s) not found, skipping", guid, guid64.c_str());
         continue;
       }
       f.enabled = cutil::get_or<bool>(fp, "enabled", true);

@@ -1,13 +1,24 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <cutil/prop.hpp>
 #include <memory>
+#include <movutl/core/enums.hpp>
 #include <movutl/core/vector.hpp>
 #include <movutl/raster/pixel_buffer.hpp>
 #include <string>
+#include <vector>
 
 namespace mu {
+
+inline constexpr float kBrushSizeMax = 2000.0f; // 直径の上限(px)
+
+// 筆圧カーブ: cubic-bezier(x1,y1,x2,y2)。端点は(0,0)と(1,1)
+using BrushCurve = std::array<float, 4>;
+inline constexpr BrushCurve kLinearCurve{1.0f / 3, 1.0f / 3, 2.0f / 3, 2.0f / 3};
+// 筆圧t(0〜1)をカーブに通した値(0〜1)。直線(x1==y1かつx2==y2)ならtをそのまま返す
+float eval_brush_curve(const BrushCurve& c, float t);
 
 // ペン入力1サンプル。座標はキャンバス座標(px)、pressureは0〜1(マウスは1固定)
 struct PenSample {
@@ -29,14 +40,15 @@ public:
   virtual void render(const TipParams& p, int w, int h, float* mask) const = 0;
 };
 
-// 円形。hardnessが1で縁までべた塗り、0で中心から縁へ線形に薄くなる
+// 円形。hardnessが1で縁までべた塗り、0で中心から縁へ線形に薄くなる。
+// aaは縁をぼかす最低の幅(px)。1が標準、0はぼかさない
 class CircleTip : public BrushTip {
 public:
-  explicit CircleTip(float hardness = 0.8f) : hardness_(hardness) {}
+  explicit CircleTip(float hardness = 0.8f, float aa = 1.0f) : hardness_(hardness), aa_(aa) {}
   void render(const TipParams& p, int w, int h, float* mask) const override;
 
 private:
-  float hardness_;
+  float hardness_, aa_;
 };
 
 // 画像先端(Photoshopのブラシ先端と同じ規約: 黒=描く、白=描かない、アルファも掛ける)。画像は先端の直径に正規化して貼る
@@ -51,6 +63,9 @@ private:
 
 // 画像ファイル(png/jpg等)を読む。失敗時はnullptr。ブラシ先端・テクスチャ・パターン画像の読み込みに使う(assets/brushes/)
 std::shared_ptr<PixelBuffer8> load_brush_image(const std::string& path);
+// assets/brushes/内のファイル名で読む(読めた画像はキャッシュする)。パス区切りを含む名前と読めないファイルはnullptr
+std::shared_ptr<const PixelBuffer8> brush_asset(const std::string& file);
+std::vector<std::string> list_brush_assets(); // assets/brushes/内の画像のファイル名(名前順)
 
 // ---- 紙目テクスチャ ----
 // キャンバス座標に固定され(ストロークが動いても紙目は動かない)、被覆率に掛ける。濃い所ほどよく乗り、薄い所は乗らない
@@ -99,6 +114,17 @@ struct BrushSettings {
   float edge_darkening = 0.5f; // "watercolor": 縁の濃さ(0〜1)
 
   cutil::Prop params; // プラグインのブラシ固有パラメータ(StrokePluginTable::fn_initで宣言)
+
+  // ここから下の既定値は「何もしない」。メンバーを増やすとStrokeの配置が変わるのでブラシプラグインは再ビルドが要る
+  BrushCurve size_curve    = kLinearCurve; // pressure_sizeの時の筆圧カーブ
+  BrushCurve opacity_curve = kLinearCurve; // pressure_opacityの時の筆圧カーブ
+  float flow               = 1.0f;         // 流量(0〜1)。スタンプごとの濃さに掛ける
+  int antialias            = 2;            // 0:なし 1:弱 2:中 3:強。画像先端は0(2値化)だけが効く
+  BlendType blend          = Blend_Alpha;  // ブラシの合成モード(消しゴムには効かない)
+  float taper_in           = 0;            // 入り: 描き始めからこの長さ(px)で太くなる
+  float taper_out          = 0;            // 抜き: 描き終わりのこの長さ(px)で細くなる。この長さだけ表示が遅れる
+  std::string tip_file;                    // 先端の画像(assets/brushes/内のファイル名)。tipが無ければ使う(tip_nameより優先)
+  std::string texture_file;                // 紙質の画像。texture.imgが無ければ使う
 };
 
 } // namespace mu

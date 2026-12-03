@@ -23,8 +23,13 @@ public:
   int main_comp_idx = 0;
 
   static void New(int width = 1920, int height = 1080, int fps = 30);
-  static void Save(const char* path = nullptr);
-  static void Load(const char* path);
+  // 失敗したらfalse。Saveは一時ファイル経由なので失敗しても保存先は元のまま、Loadは現在のプロジェクトを変更しない
+  static bool Save(const char* path = nullptr);
+  static bool Load(const char* path);
+
+  // 保存対象に登録して一意なguidを振る。コンポに置くEntityは必ずここを通す(未登録のEntityは保存で消える)
+  static void AddEntity(const Ref<Entity>& e);
+  static uint64_t NextEntityGuid();
 
   // New/Loadでcompos_.clear()する直前に呼ばれるフック(asset層はapp層のワーカーに依存できないため間接呼び出し)
   static void SetWorkerQuiesceHook(void (*fn)());

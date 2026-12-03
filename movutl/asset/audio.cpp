@@ -18,8 +18,7 @@ AudioEntt::AudioEntt(const char* path) {
 Ref<AudioEntt> AudioEntt::Create(const char* name, const char* path) {
   auto a  = cutil::make_ref<AudioEntt>();
   a->name = name;
-  Project::Get()->entities.push_back(a);
-  a->guid_ = Project::Get()->entities.size();
+  Project::AddEntity(a);
   if(path != nullptr && path[0] != '\0') a->load_file(path);
   return a;
 }

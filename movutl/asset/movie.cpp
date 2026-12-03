@@ -15,8 +15,7 @@ Movie::Movie(const char* path) {
 Ref<Movie> Movie::Create(const char* name, const char* path) {
   auto mov  = cutil::make_ref<Movie>();
   mov->name = name;
-  Project::Get()->entities.push_back(mov);
-  mov->guid_ = Project::Get()->entities.size();
+  Project::AddEntity(mov);
   if(path != nullptr && path[0] != '\0') mov->load_file(path);
   return mov;
 }

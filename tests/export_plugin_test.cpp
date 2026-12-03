@@ -160,7 +160,7 @@ TEST_CASE("Output Plugin: 登録済みの全プラグイン×全対応拡張子�
         REQUIRE(loaded->width > 0);
         cv::Mat frame(loaded->height, loaded->width, CV_8UC4, loaded->data());
         cv::Mat frame_bgr;
-        cv::cvtColor(frame, frame_bgr, cv::COLOR_BGRA2BGR);
+        cv::cvtColor(frame, frame_bgr, cv::COLOR_RGBA2BGR);
         verify_scene_frame(frame_bgr, scene);
       } else {
         REQUIRE(fs::exists(out_file));

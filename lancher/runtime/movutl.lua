@@ -97,6 +97,7 @@ movutl.Composition::Flag = {}
 ---@field EntityType_Effect number
 ---@field EntityType_Midi number
 ---@field EntityType_SceneChange number
+---@field EntityType_Paint number
 movutl.EntityType = {}
 
 ---@class ImageFormat
@@ -521,6 +522,51 @@ function movutl.Movie:source_size( size, origin_offset, ) end
 ---@return nil
 function movutl.Movie:reload_asset( ) end
 
+---@class PaintEntt
+---@field path_ string
+---@field start_frame_ number
+movutl.PaintEntt = {}
+movutl.PaintEntt.path_ = ""
+movutl.PaintEntt.start_frame_ = 0
+
+---@param name string
+---@return number
+function movutl.PaintEntt:Create( name, ) end
+
+---@param w number
+---@param h number
+---@param frames number
+---@return nil
+function movutl.PaintEntt:new_document( w, h, frames, ) end
+
+---@param project string
+---@return boolean
+function movutl.PaintEntt:save_document( project, ) end
+
+---@return boolean
+function movutl.PaintEntt:unsaved( ) end
+
+---@return boolean
+function movutl.PaintEntt:poll_changed( ) end
+
+---@param comp_frame number
+---@param comp_fps number
+---@return number
+function movutl.PaintEntt:paint_frame( comp_frame, comp_fps, ) end
+
+---@param paint_frame number
+---@param comp_fps number
+---@return number
+function movutl.PaintEntt:comp_frame( paint_frame, comp_fps, ) end
+
+---@return EntityType
+function movutl.PaintEntt:getType( ) end
+
+---@param size Vec2 
+---@param origin_offset Vec2 
+---@return boolean
+function movutl.PaintEntt:source_size( size, origin_offset, ) end
+
 ---@class Placement
 ---@field x number
 ---@field x number
@@ -578,12 +624,19 @@ movutl.Project.main_comp_idx = 0
 function movutl.Project:New( width, height, fps, ) end
 
 ---@param path string
----@return nil
+---@return boolean
 function movutl.Project:Save( path, ) end
 
 ---@param path string
----@return nil
+---@return boolean
 function movutl.Project:Load( path, ) end
+
+---@param e Ref<Entity> 
+---@return nil
+function movutl.Project:AddEntity( e, ) end
+
+---@return number
+function movutl.Project:NextEntityGuid( ) end
 
 ---@param name string
 ---@param width number
@@ -895,12 +948,18 @@ function movutl.goto_frame( frame, )end
 ---@return boolean
 function movutl.has_project_path( )end
 
+---@return boolean
+function movutl.has_unsaved_project_paint( )end
+
 ---@param path string
 ---@return Ref<Entity>
 function movutl.import_media_file( path, )end
 
 ---@return nil
 function movutl.init( )end
+
+---@return nil
+function movutl.invalidate_changed_paint( )end
 
 ---@return boolean
 function movutl.is_playing( )end
@@ -917,7 +976,7 @@ function movutl.new_project( )end
 function movutl.open_file( path, )end
 
 ---@param path string
----@return nil
+---@return boolean
 function movutl.open_project( path, )end
 
 ---@return nil
@@ -960,11 +1019,11 @@ function movutl.reset_workspace( )end
 ---@return boolean
 function movutl.run_lua_file( path, )end
 
----@return nil
+---@return boolean
 function movutl.save_project( )end
 
 ---@param path string
----@return nil
+---@return boolean
 function movutl.save_project_as( path, )end
 
 ---@param entt Ref<Entity> 

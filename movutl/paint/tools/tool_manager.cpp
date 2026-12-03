@@ -1,6 +1,10 @@
 #include <movutl/paint/tools/brush_tool.hpp>
+#include <movutl/paint/tools/crop_tool.hpp>
 #include <movutl/paint/tools/eyedrop_tool.hpp>
+#include <movutl/paint/tools/fill_tool.hpp>
+#include <movutl/paint/tools/select_tool.hpp>
 #include <movutl/paint/tools/tool_manager.hpp>
+#include <movutl/paint/tools/transform_tool.hpp>
 #include <utility>
 
 namespace mu {
@@ -14,6 +18,13 @@ ToolManager::ToolManager() {
   brush("deco", "デコレーション", "b");
   brush("eraser", "消しゴム", "e");
   tools_.push_back(std::make_unique<EyedropTool>("eyedropper", "スポイト", "i"));
+  tools_.push_back(std::make_unique<FillTool>("fill", "塗りつぶし", "g"));
+  tools_.push_back(std::make_unique<SelectTool>("select_rect", "長方形選択", "m", SelectTool::Shape::Rect));
+  tools_.push_back(std::make_unique<SelectTool>("select_lasso", "投げなわ選択", "m", SelectTool::Shape::Lasso));
+  tools_.push_back(std::make_unique<WandTool>("wand", "自動選択", "w"));
+  tools_.push_back(std::make_unique<MoveLayerTool>("move_layer", "レイヤー移動", "k"));
+  tools_.push_back(std::make_unique<CropTool>("crop", "切り抜き", "shift+c"));
+  tools_.push_back(std::make_unique<TransformTool>("transform", "変形", ""));
   selected_ = tools_.front().get();
 }
 

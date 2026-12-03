@@ -19,7 +19,7 @@ template <typename VecT, size_t N> const PropInfo* make_mu_vec_propinfo(const ch
     p.size    = sizeof(VecT);
     p.align   = alignof(VecT);
     p.to_json = [](const void* obj) -> std::string { return detail::json_array_of_floats(reinterpret_cast<const float*>(reinterpret_cast<const VecT*>(obj)->value), N); };
-    if constexpr(std::is_same_v<decltype(VecT::value[0]), float>) {
+    if constexpr(std::is_same_v<std::remove_reference_t<decltype(VecT::value[0])>, float>) { // 添字式のdecltypeは参照型になる
       p.from_json = [](void* obj, const std::string& text) -> bool {
         detail::json_floats_from_array(text, reinterpret_cast<VecT*>(obj)->value, N);
         return true;

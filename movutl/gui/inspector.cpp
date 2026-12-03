@@ -20,6 +20,7 @@
 #include <movutl/gui/graph_editor_window.hpp>
 #include <movutl/gui/gui.hpp>
 #include <movutl/gui/inspector.hpp>
+#include <movutl/gui/paint/document_ui.hpp>
 #include <movutl/gui/widgets.hpp>
 #include <movutl/plugin/plugin.hpp>
 #ifdef MOVUTL_DAW
@@ -99,6 +100,7 @@ void InspectorWindow::Update() {
     const std::string str = std::string(e->clipping_up_ ? ICON_FA_CROP_SIMPLE " " : "") + (e->camera_ctrl_ ? ICON_FA_VIDEO " " : "") + std::string(get_entt_icon(e)) + " " + e->name.c_str();
     ImGui::TextUnformatted(str.c_str());
   }
+  if(e->getType() == EntityType_Paint && ImGui::Button(ICON_FA_PAINTBRUSH " 絵を編集", ImVec2(-FLT_MIN, 0))) edit_paint_entity(e);
 
   if(e->has_transform()) wd_entt_transform_editor(e.get(), cur_frame);
 
@@ -307,8 +309,8 @@ void InspectorWindow::Update() {
     ImGui::SetNextItemWidth(240.0f);
     ImGui::InputTextWithHint("##fx_search", ICON_FA_MAGNIFYING_GLASS " 検索", search_buffer, IM_ARRAYSIZE(search_buffer));
     ImGui::BeginChild("##fx_list", ImVec2(240.0f, 260.0f), ImGuiChildFlags_None);
-    auto filters       = &detail::AppMain::Get()->filters;
-    bool is_audio_entt = e->getType() == EntityType_Audio;
+    auto filters             = &detail::AppMain::Get()->filters;
+    const bool is_audio_entt = e->getType() & (EntityType_Audio | EntityType_SceneAudio | EntityType_Midi); // audio_mixerが音声フィルタを掛ける種類
     for(int i = 0; i < filters->size(); i++) {
       // 音声専用フィルタを音声トラック以外に付けると描画スレッドで音声処理関数が呼ばれ落ちるため出し分ける
       if(((*filters)[i].flag == FilterAudioOnly) != is_audio_entt) continue;
