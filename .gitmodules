@@ -27,7 +27,8 @@
 	url = https://github.com/nlohmann/json.git
 [submodule "assets"]
 	path = assets
-	url = https://github.com/20niship/melchior-assets.git
+	url = https://github.com/20niship/rkgk.git
+	shallow = true
 [submodule "ext/sol2"]
 	path = ext/sol2
 	url = https://github.com/ThePhD/sol2.git

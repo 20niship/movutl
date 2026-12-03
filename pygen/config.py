@@ -41,6 +41,8 @@ ignore_symbols = [  #
     ("Project", "MOVUTL_DECLARE_SINGLETON"),
     ("GroupXform", ""),
     ("GroupXformScope", ""),
+    ("PaintEntt", "document"),
+    ("PaintEntt", "share_document"),
     ("EntityInfo", "reserved"),
     ("EntityInfo", "handler"),
     # -- imgui

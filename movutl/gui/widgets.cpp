@@ -105,6 +105,7 @@ bool draw_ease_thumb(AniInterpType type, const char* name, bool selected) {
 bool wd_bezier_handle_editor(std::array<float, 4>& v, float size) {
   bool changed  = false;
   ImVec2 origin = ImGui::GetCursorScreenPos();
+  ImGui::SetNextItemAllowOverlap(); // 背景より後に置くハンドルを掴めるようにする
   ImGui::InvisibleButton("##bezier_bg", ImVec2(size, size));
   ImDrawList* dl = ImGui::GetWindowDrawList();
   dl->AddRectFilled(origin, ImVec2(origin.x + size, origin.y + size), IM_COL32(30, 30, 30, 255));

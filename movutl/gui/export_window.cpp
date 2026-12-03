@@ -21,6 +21,7 @@ int g_plugin_index        = -1;
 bool g_current_frame_only = false;
 char g_path_buf[512]      = "";
 cutil::Prop g_props;
+ExportSourceFactory g_source;
 
 bool composition_has_audio(Composition* comp) {
   for(auto& e : comp->get_all_entities())
@@ -28,31 +29,45 @@ bool composition_has_audio(Composition* comp) {
   return false;
 }
 
-// バックグラウンドスレッドで実行(gui.cpp/mainmenu.cppがis_exporting()中UIを無効化するためplugin/comp/path/propsは実行中不変)
-void export_thread_func(OutputPluginTable* plugin, Composition* comp, std::string path, cutil::Prop props, int fstart, int fend) {
-  auto& prog            = get_export_progress();
-  prog.total_frames     = fend - fstart + 1;
-  prog.current_frame    = 0;
-  const bool with_audio = composition_has_audio(comp);
-  int audio_sr          = with_audio ? comp->audio_sample_rate : 0;
-  int audio_ch          = with_audio ? comp->audio_channels : 0;
-  void* handle          = plugin->fn_open(path.c_str(), (int)comp->size[0], (int)comp->size[1], comp->framerate, audio_sr, audio_ch, props);
+ExportSource composition_source(Composition* comp) {
+  ExportSource s;
+  s.width     = (int)comp->size[0];
+  s.height    = (int)comp->size[1];
+  s.framerate = comp->framerate;
+  s.fstart    = comp->fstart;
+  s.fend      = comp->fend;
+  s.current   = comp->get_frame();
+  s.video     = [comp, renderer = std::make_shared<CPURenderer>()](int f, Ref<Image>& out) { return renderer->render_frame(comp, f, out); };
+  if(composition_has_audio(comp)) {
+    s.audio_sample_rate = comp->audio_sample_rate;
+    s.audio_channels    = comp->audio_channels;
+    s.audio             = [comp](int f, std::vector<int16_t>& out) {
+      const int64_t s0 = comp->frame_to_sample(f), s1 = comp->frame_to_sample(f + 1);
+      const int n = (int)std::max<int64_t>(1, s1 - s0);
+      out.assign((size_t)n * comp->audio_channels, 0);
+      mix_audio_range(comp, s0, n, out.data());
+    };
+  }
+  return s;
+}
+
+// バックグラウンドスレッドで実行(gui.cpp/mainmenu.cppがis_exporting()中UIを無効化するためplugin/source/path/propsは実行中不変)
+void export_thread_func(OutputPluginTable* plugin, ExportSource src, std::string path, cutil::Prop props) {
+  auto& prog         = get_export_progress();
+  prog.total_frames  = src.fend - src.fstart + 1;
+  prog.current_frame = 0;
+  void* handle       = plugin->fn_open(path.c_str(), src.width, src.height, src.framerate, src.audio_sample_rate, src.audio_channels, props);
   if(handle != nullptr) {
-    CPURenderer renderer;
     Ref<Image> frame_buf;
     std::vector<int16_t> audio_buf;
-    for(int f = fstart; f <= fend; f++) {
+    for(int f = src.fstart; f <= src.fend; f++) {
       if(prog.cancel_requested.load()) break;
-      if(renderer.render_frame(comp, f, frame_buf)) plugin->fn_write_frame(handle, frame_buf.get(), f - fstart);
-      if(with_audio && plugin->fn_write_audio != nullptr) {
-        int64_t s0 = comp->frame_to_sample(f);
-        int64_t s1 = comp->frame_to_sample(f + 1);
-        int n      = (int)std::max<int64_t>(1, s1 - s0);
-        audio_buf.assign((size_t)n * audio_ch, 0);
-        mix_audio_range(comp, s0, n, audio_buf.data());
-        plugin->fn_write_audio(handle, audio_buf.data(), n);
+      if(src.video(f, frame_buf)) plugin->fn_write_frame(handle, frame_buf.get(), f - src.fstart);
+      if(src.audio && plugin->fn_write_audio != nullptr) {
+        src.audio(f, audio_buf);
+        plugin->fn_write_audio(handle, audio_buf.data(), (int)(audio_buf.size() / src.audio_channels));
       }
-      prog.current_frame = f - fstart + 1;
+      prog.current_frame = f - src.fstart + 1;
     }
     plugin->fn_close(handle);
     const std::string fname = std::filesystem::path(path).filename().string();
@@ -63,30 +78,38 @@ void export_thread_func(OutputPluginTable* plugin, Composition* comp, std::strin
   } else {
     push_status_log(StatusLevel::Error, "書き出しを開始できませんでした: " + std::filesystem::path(path).filename().string());
   }
-  prog.running = false;
 }
 
 void start_export() {
-  auto* comp = Composition::GetActiveComp();
-  if(comp == nullptr || g_plugin_index < 0) return;
   auto& plugins = detail::AppMain::Get()->output_plugins;
-  if(g_plugin_index >= (int)plugins.size()) return;
-
-  const int fstart = g_current_frame_only ? comp->get_frame() : comp->fstart;
-  const int fend   = g_current_frame_only ? comp->get_frame() : comp->fend;
+  if(g_plugin_index < 0 || g_plugin_index >= (int)plugins.size()) return;
+  auto* comp = Composition::GetActiveComp();
+  if(!g_source && comp == nullptr) return;
+  ExportSource src = g_source ? g_source(plugins[g_plugin_index].is_sequence) : composition_source(comp);
+  if(!src.video) return;
+  if(g_current_frame_only) src.fstart = src.fend = src.current;
 
   auto& prog            = get_export_progress();
   prog.cancel_requested = false;
   prog.running          = true;
-  std::thread(export_thread_func, &plugins[g_plugin_index], comp, std::string(g_path_buf), g_props, fstart, fend).detach();
+  // runningはsrc(レンダラーや文書の参照)を破棄してから下ろす。終了処理(wait_export_finished)はこれを待つ
+  std::thread([plugin = &plugins[g_plugin_index], src = std::move(src), path = std::string(g_path_buf), props = g_props]() mutable {
+    try {
+      export_thread_func(plugin, std::move(src), path, props);
+    } catch(const std::exception& e) { // 別スレッドの例外はアプリごと落とすので、書き出しの失敗として扱う
+      push_status_log(StatusLevel::Error, std::string("書き出しに失敗しました: ") + e.what());
+    }
+    get_export_progress().running = false;
+  }).detach();
 }
 
 } // namespace
 
-void open_export_window(int plugin_index) {
+void open_export_window(int plugin_index, ExportSourceFactory source) {
   auto& plugins = detail::AppMain::Get()->output_plugins;
   if(plugin_index < 0 || plugin_index >= (int)plugins.size()) return;
   g_plugin_index = plugin_index;
+  g_source       = std::move(source);
   g_props        = plugins[plugin_index].defaults;
 }
 
@@ -115,6 +138,7 @@ void ExportWindow::Update() {
       } else {
         auto& plg = plugins[g_plugin_index];
         ImGui::Text("出力形式: %s", plg.name);
+        if(g_source) ImGui::TextUnformatted("対象: ペイントのタイムライン");
 
         ImGui::InputText("出力先", g_path_buf, sizeof(g_path_buf));
         ImGui::SameLine();

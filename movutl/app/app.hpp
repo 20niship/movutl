@@ -25,9 +25,9 @@ InputPluginTable* get_compatible_plugin(const char* path, EntityType type);
 
 // ------------ API ------------
 void new_project();
-void save_project();
-void save_project_as(const char* path);
-void open_project(const char* path);
+bool save_project();
+bool save_project_as(const char* path);
+bool open_project(const char* path);
 bool has_project_path(); // 保存先パスが決まっているか(Ctrl+Sで上書き保存かダイアログを出すか判定用)
 
 // srcを複製した新規Entityを返す(全EntityType対応、未対応の型/nullptrはnullptrを返す)

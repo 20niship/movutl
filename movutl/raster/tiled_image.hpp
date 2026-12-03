@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <movutl/core/assert.hpp>
-#include <movutl/raster/pixel_buffer.hpp>
+#include <movutl/raster/selection.hpp>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -59,9 +59,15 @@ public:
   // 書き込み用。タイルを確保し、begin_edit()中なら初回接触時にタイルの変更前を記録する
   Vec4b& at(int x, int y) {
     MU_ASSERT(in_range(x, y));
-    const int tx = x / kTile, ty = y / kTile;
+    return writable_tile(x / kTile, y / kTile)(x % kTile, y % kTile);
+  }
+  // タイル単位の書き込み用。(tx,ty)は画像の範囲内であること
+  PixelBuffer8& writable_tile(int tx, int ty) {
     const uint64_t k = key(tx, ty);
-    if(k != last_dirty_) dirty_.insert(last_dirty_ = k); // 同じタイルが続く間はハッシュを引かない
+    if(k != last_dirty_) { // 同じタイルが続く間はハッシュを引かない
+      dirty_.insert(last_dirty_ = k);
+      if(recording_) touched_.insert(k);
+    }
     auto it = tiles_.find(k);
     if(recording_ && !patch_index_.count(k)) {
       TilePatch p;
@@ -72,7 +78,46 @@ public:
       patches_.push_back(std::move(p));
     }
     if(it == tiles_.end()) it = tiles_.emplace(k, PixelBuffer8(kTile, kTile)).first;
-    return it->second(x % kTile, y % kTile);
+    return it->second;
+  }
+
+  // 透明ピクセルのロック: begin_edit()中、前回の呼び出し以降に書いた画素の不透明度を変更前に戻す(透明だった画素は元のまま)
+  void restore_alpha() {
+    for(const uint64_t k : touched_) {
+      auto it       = tiles_.find(k);
+      const auto pi = patch_index_.find(k);
+      if(it == tiles_.end() || pi == patch_index_.end()) continue;
+      const auto& before = patches_[pi->second].before;
+      Vec4b* d           = it->second.data();
+      for(int i = 0; i < kTile * kTile; i++) {
+        const Vec4b b = before ? before->data()[i] : Vec4b();
+        if(b[3] == 0)
+          d[i] = b;
+        else
+          d[i][3] = b[3];
+      }
+    }
+    touched_.clear();
+    last_dirty_ = kNoKey; // 次の書き込みでもう一度touched_に入るように
+  }
+
+  // 不透明度が0でない画素を囲む矩形。何も無ければ空
+  PaintRect content_bounds() const {
+    PaintRect r;
+    for(const auto& [k, tile] : tiles_) {
+      const int ox = key_tx(k) * kTile, oy = key_ty(k) * kTile;
+      int x0 = kTile, y0 = kTile, x1 = -1, y1 = -1;
+      for(int y = 0; y < std::min(kTile, h_ - oy); y++)
+        for(int x = 0; x < std::min(kTile, w_ - ox); x++) {
+          if(!tile(x, y)[3]) continue;
+          x0 = std::min(x0, x);
+          x1 = std::max(x1, x);
+          y0 = std::min(y0, y);
+          y1 = y;
+        }
+      if(x1 >= 0) r = unite(r, {ox + x0, oy + y0, x1 - x0 + 1, y1 - y0 + 1});
+    }
+    return r;
   }
 
   // begin_edit()〜end_edit()の間に触ったタイルの差分を集める(ネスト不可)
@@ -80,6 +125,8 @@ public:
     recording_ = true;
     patches_.clear();
     patch_index_.clear();
+    touched_.clear();
+    last_dirty_ = kNoKey;
   }
   // 触っただけで画素が変わらなかったタイルは差分に含めない(そのために確保したタイルは解放する)
   std::vector<TilePatch> end_edit() {
@@ -93,13 +140,18 @@ public:
           dirty_.insert(k); // 途中の状態が表示済みかもしれない
           continue;
         }
-        p.after = it->second;
+        if(same_pixels(it->second, std::nullopt))
+          tiles_.erase(it); // 全部消えたタイルは持たない
+        else
+          p.after = it->second;
       }
       changed.push_back(std::move(p));
     }
     recording_ = false;
     patches_.clear();
     patch_index_.clear();
+    touched_.clear();
+    last_dirty_ = kNoKey;
     return changed;
   }
 
@@ -128,6 +180,7 @@ private:
   bool recording_      = false;
   std::vector<TilePatch> patches_;
   std::unordered_map<uint64_t, size_t> patch_index_;
+  std::unordered_set<uint64_t> touched_; // restore_alpha()の対象。ビルド済みブラシプラグインと配置がずれないよう末尾に置く
 };
 
 } // namespace mu

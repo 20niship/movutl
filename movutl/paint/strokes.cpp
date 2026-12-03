@@ -6,13 +6,20 @@ namespace mu {
 void PaintStroke::paint(const StampInfo& s) {
   Stamp st;
   if(!make_stamp(s, st)) return;
-  const float ca = settings_.color[3] / 255.0f;
-  for(int j = 0; j < st.h; j++) {
-    for(int i = 0; i < st.w; i++) {
-      const float cov = st.coverage[(size_t)j * st.w + i] * s.flow;
-      if(cov > 0.0f) blend_over_straight(target_->at(st.x0 + i, st.y0 + j), settings_.color, cov * ca);
+  const float ca  = settings_.color[3] / 255.0f;
+  const auto each = [&](auto&& put_pixel) {
+    for(int j = 0; j < st.h; j++) {
+      for(int i = 0; i < st.w; i++) {
+        const float cov = st.coverage[(size_t)j * st.w + i] * s.flow;
+        if(cov > 0.0f) put_pixel(st.x0 + i, st.y0 + j, cov * ca);
+      }
     }
-  }
+  };
+  // 一番よく使う通常の合成は、画素ごとの分岐を避ける
+  if(settings_.blend == Blend_Alpha)
+    each([&](int x, int y, float a) { blend_over_straight(target_->at(x, y), settings_.color, a); });
+  else
+    each([&](int x, int y, float a) { put(x, y, settings_.color, a); });
 }
 
 void EraseStroke::add(const PenSample& p) {
@@ -47,7 +54,7 @@ void PatternStroke::add(const PenSample& p) {
         if(cov <= 0.0f) continue;
         const int x = st.x0 + i, y = st.y0 + j;
         const Vec4b& c = (*pat)(wrap(x / sc, pat->width()), wrap(y / sc, pat->height())); // キャンバス座標に固定
-        blend_over_straight(target_->at(x, y), c, cov * c[3] / 255.0f);
+        put(x, y, c, cov * c[3] / 255.0f);
       }
     }
   });
@@ -67,7 +74,7 @@ void ToneStroke::add(const PenSample& p) {
         // 網点の格子(角度tone_angle)の中心からの距離が、濃さに応じた半径以内なら塗る(面積が濃さに比例、1で全面)
         const float xr = ((x + 0.5f) * ca + (y + 0.5f) * sa) / pitch, yr = (-(x + 0.5f) * sa + (y + 0.5f) * ca) / pitch;
         const float u = xr - std::floor(xr) - 0.5f, v = yr - std::floor(yr) - 0.5f;
-        if(std::hypot(u, v) <= std::sqrt(density) * 0.7071f) blend_over_straight(target_->at(x, y), settings_.color, settings_.color[3] / 255.0f);
+        if(std::hypot(u, v) <= std::sqrt(density) * 0.7071f) put(x, y, settings_.color, settings_.color[3] / 255.0f);
       }
     }
   });
@@ -117,7 +124,7 @@ void WatercolorStroke::end() {
         Vec4b c           = settings_.color;
         const float m     = mix * under[3] / 255.0f; // 下地の色が混ざる量
         for(int ch = 0; ch < 3; ch++) c[ch] = (unsigned char)(settings_.color[ch] + (under[ch] - settings_.color[ch]) * m + 0.5f);
-        blend_over_straight(target_->at(x, y), c, dd * ca);
+        put(x, y, c, dd * ca);
       }
     }
   }

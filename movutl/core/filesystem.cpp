@@ -16,8 +16,7 @@ std::string fs_get_asset_path() {
   if(!asset_path.empty()) return asset_path;
 
   const char* requirements[] = {
-    "fonts/fa-sold-900.ttf",
-    "fonts/fa-sold-900.ttf",
+    "fonts/fa-solid-900.ttf",
     "fonts/Meiryo.ttf",
   };
   const char* candidates[] = {
@@ -42,6 +41,27 @@ std::string fs_get_asset_path() {
 std::string fs_get_font_path() {
   auto as = fs_get_asset_path();
   return sfs::path(as).append("fonts").string();
+}
+
+std::string fs_get_japanese_font() {
+  // Meiryoは再配布できないのでassetsには含めない。手元に置けばそれを、無ければOSの日本語フォントを使う
+  const std::string candidates[] = {
+    fs_get_font_path() + "/Meiryo.ttf",
+#if defined(__APPLE__)
+    "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc",
+#elif defined(_WIN32)
+    "C:/Windows/Fonts/meiryo.ttc",
+#else
+    "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
+    "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+#endif
+  };
+  for(const auto& f : candidates) {
+    if(sfs::exists(f)) return f;
+  }
+  return "";
 }
 
 

@@ -10,6 +10,7 @@ find_package(OpenGL REQUIRED QUIET)
 find_package(GLEW REQUIRED QUIET)
 find_package(glm REQUIRED QUIET)
 find_package(assimp REQUIRED QUIET)
+find_package(ZLIB REQUIRED QUIET) # .oraのzip
 
 # https://github.com/PointCloudLibrary/pcl/issues/3680
 if(NOT DEFINED CMAKE_SUPPRESS_DEVELOPER_WARNINGS)
@@ -52,6 +53,7 @@ set(MOVUTL_LIBRARIES
   # ${assimp_LIBRARIES}
   assimp::assimp
   PkgConfig::LuaJIT
+  ZLIB::ZLIB
 )
 
 set(MOVUTL_INCLUDES 
@@ -306,7 +308,7 @@ endif()
 add_library(mucore ${MOVUTL_SRC})
 # ペイントの画素処理は最適化なしだと4096x4096の描画中に60fpsへ届かないので、ビルド種別が未指定でもここだけ最適化する
 if(NOT CMAKE_BUILD_TYPE AND NOT MSVC)
-  set(MOVUTL_PAINT_HOT_SRC paint/brush.cpp paint/stroke.cpp paint/strokes.cpp paint/paint_document.cpp)
+  set(MOVUTL_PAINT_HOT_SRC paint/brush.cpp paint/stroke.cpp paint/strokes.cpp paint/paint_document.cpp paint/paint_layer.cpp paint/paint_adjust.cpp paint/paint_image.cpp paint/paint_camera.cpp paint/paint_transform.cpp raster/selection.cpp format/psd.cpp)
   set_source_files_properties(${MOVUTL_PAINT_HOT_SRC} PROPERTIES COMPILE_OPTIONS -O2)
 endif()
 # export_png/export_video等の.so/.msoプラグインがmucoreを静的リンクするため、Linux/gccでも共有ライブラリへ組み込めるようPICを強制する

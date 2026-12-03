@@ -1,5 +1,6 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 // --
 #include <algorithm>
 #include <movutl/app/app_impl.hpp>
@@ -22,6 +23,7 @@ constexpr PaintWindow kPaintWindows[] = {
   {"tool_prop", "ツールプロパティ", "オプションバー"},
   {"brush_size", "ブラシサイズ", "ブラシサイズ"},
   {"layers", "レイヤー", "レイヤー"},
+  {"channels", "チャンネル", "チャンネル"},
   {"layer_prop", "レイヤープロパティ", "プロパティ"},
   {"subtool", "サブツール", "ブラシ"},
   {"navigator", "ナビゲーター", "ナビゲーター / 情報"},
@@ -47,7 +49,7 @@ struct PlaceholderPanel final : UIPanel {
 Workspace clip_studio_workspace(bool anime) {
   Workspace ws;
   ws.add_entry("###command_bar", ImGuiDir_Up, 0.06f);
-  if(anime) ws.add_entry("###cel_timeline", ImGuiDir_Down, 0.22f);
+  if(anime) ws.add_entry("###cel_timeline", ImGuiDir_Down, 0.26f);
   ws.add_entry("###paint_tool", ImGuiDir_Left, 0.05f);
   ws.add_entry("###subtool", ImGuiDir_Left, 0.19f);
   ws.split_entry("###tool_prop", "###subtool", ImGuiDir_Down, 0.76f);
@@ -73,9 +75,10 @@ Workspace photoshop_workspace() {
   ws.split_entry("###subtool", "###color", ImGuiDir_None, 0.0f);
   ws.split_entry("###history", "###color", ImGuiDir_None, 0.0f);
   ws.split_entry("###navigator", "###color", ImGuiDir_None, 0.0f);
-  ws.split_entry("###layer_prop", "###color", ImGuiDir_Down, 0.7f);
+  ws.split_entry("###layer_prop", "###color", ImGuiDir_Down, 0.72f);
   ws.split_entry("###adjust", "###layer_prop", ImGuiDir_None, 0.0f);
-  ws.split_entry("###layers", "###layer_prop", ImGuiDir_Down, 0.65f);
+  ws.split_entry("###layers", "###layer_prop", ImGuiDir_Down, 0.55f); // プロパティに色調補正の設定が収まる高さ
+  ws.split_entry("###channels", "###layers", ImGuiDir_None, 0.0f);
   ws.add_entry("###brush_detail", ImGuiDir_None, -1.0f);
   ws.add_entry("###canvas", ImGuiDir_None, 1.0f);
   return ws;
@@ -116,6 +119,21 @@ bool is_paint_workspace() {
   const auto it    = workspaces.find(GUIManager::Get()->current_workspace);
   return it != workspaces.end() && std::any_of(it->second.entries.begin(), it->second.entries.end(), [](const auto& e) { return e.window_name == "###canvas"; });
 }
+
+namespace {
+bool hide_palettes = false;
+}
+
+bool toggle_palettes() {
+  // ダイアログ中のTabは項目の移動に使う
+  if(!is_paint_workspace()) return false;
+  if(!ImGui::GetTopMostPopupModal()) hide_palettes = !hide_palettes; // メニューから呼ぶ時もあるのでモーダルだけを見る
+  return true;
+}
+
+bool palettes_hidden() { return hide_palettes && is_paint_workspace(); }
+
+bool is_panel_hidden(const std::string& window_name) { return palettes_hidden() && window_name.starts_with("###") && window_name != "###canvas"; }
 
 void init_workspaces() {
   // 動画編集(初回起動時に適用される)。dir==Noneのentry(最後を除く)は直前entryと同タブになる

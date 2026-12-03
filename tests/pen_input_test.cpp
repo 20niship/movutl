@@ -49,7 +49,7 @@ TEST_CASE("PaintEditorState: 手ブレ補正を掛けても終点まで描かれ
   s.preset()->current.stabilization = 100;
   s.pointer({{10, 20, 1}, PenPhase::Down});
   s.pointer({{50, 20, 1}, PenPhase::Move});
-  auto alpha = [&](int x, int y) { return s.doc()->layers[0].img.get(x, y)[3]; };
+  auto alpha = [&](int x, int y) { return s.doc()->root.children[0].img.get(x, y)[3]; };
   CHECK(alpha(40, 20) == 0); // 補正で遅れる
   s.pointer({{90, 20, 1}, PenPhase::Up});
   for(int x = 10; x <= 90; x++) CHECK(alpha(x, 20) == 255);
@@ -138,7 +138,7 @@ TEST_CASE("xi2 -> PaintEditorState: 消しゴム側の間だけ消しゴムに�
   tip.pressure_max = eraser.pressure_max = 2047;
   eraser.eraser                          = true;
   auto line                              = [](double y) { return std::vector<Record>{{PenPhase::Down, 1, 10, y, 0b100, {2047}}, {PenPhase::Move, 0, 90, y, 0b100, {2047}}, {PenPhase::Up, 1, 90, y, 0, {}}}; };
-  auto alpha                             = [&] { return s.doc()->layers[0].img.get(50, 20)[3]; };
+  auto alpha                             = [&] { return s.doc()->root.children[0].img.get(50, 20)[3]; };
 
   for(const auto& e : replay(tip, line(20))) s.pointer(e);
   const int drawn = alpha();

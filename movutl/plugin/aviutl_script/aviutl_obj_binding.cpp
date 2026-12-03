@@ -65,7 +65,10 @@ int l_obj_getpixeldata(lua_State* L) {
   auto* ctx  = get_ctx(L);
   Image* img = ctx->fpip->img;
   if(!img) return 0;
-  lua_pushlstring(L, reinterpret_cast<const char*>(img->data()), img->size_in_bytes());
+  // 内部はRGBA、AviUtl仕様のpixeldataはBGRAなのでRとBを入れ替えて渡す
+  std::string bgra(reinterpret_cast<const char*>(img->data()), img->size_in_bytes());
+  for(size_t i = 0; i + 3 < bgra.size(); i += 4) std::swap(bgra[i], bgra[i + 2]);
+  lua_pushlstring(L, bgra.data(), bgra.size());
   lua_pushinteger(L, img->width);
   lua_pushinteger(L, img->height);
   return 3;
@@ -77,7 +80,10 @@ int l_obj_putpixeldata(lua_State* L) {
   if(!img) return 0;
   size_t len       = 0;
   const char* data = luaL_checklstring(L, 1, &len);
-  std::memcpy(img->data(), data, std::min(len, img->size_in_bytes()));
+  const size_t n   = std::min(len, img->size_in_bytes());
+  std::memcpy(img->data(), data, n);
+  auto* bytes = reinterpret_cast<uint8_t*>(img->data());
+  for(size_t i = 0; i + 3 < n; i += 4) std::swap(bytes[i], bytes[i + 2]); // BGRA → RGBA
   ctx->drawn = true;
   return 0;
 }

@@ -17,8 +17,7 @@ bool same_as_full(const PaintDocument& d, const PixelBuffer8& shown, const Vec4b
 TEST_CASE("composite_dirty: 差分合成は全面合成と一致し、変わったタイルだけを返す") {
   const Vec4b bg(255, 255, 255, 255);
   PaintDocument d(300, 200); // タイル境界で割り切れない大きさ
-  d.add_layer("a");
-  d.add_layer("b");
+  const LayerId a = d.add_layer("a"), b = d.add_layer("b");
   PixelBuffer8 shown;
   auto first = d.composite_dirty(shown, bg);
   REQUIRE(first.size() == 1);
@@ -27,7 +26,7 @@ TEST_CASE("composite_dirty: 差分合成は全面合成と一致し、変わっ�
 
   BrushSettings s;
   s.size = 12;
-  REQUIRE(d.begin_stroke(1, s));
+  REQUIRE(d.begin_stroke(b, s));
   d.add_sample({20, 20});
   d.add_sample({40, 30});
   auto rects = d.composite_dirty(shown, bg);
@@ -48,7 +47,7 @@ TEST_CASE("composite_dirty: 差分合成は全面合成と一致し、変わっ�
   d.composite_dirty(shown, bg);
   CHECK(same_as_full(d, shown, bg));
 
-  REQUIRE(d.begin_stroke(0, s));
+  REQUIRE(d.begin_stroke(a, s));
   d.add_sample({100, 100});
   d.composite_dirty(shown, bg);
   d.cancel_stroke();
@@ -57,9 +56,9 @@ TEST_CASE("composite_dirty: 差分合成は全面合成と一致し、変わっ�
 
   // レイヤーの属性変更は全面
   edit->redo();
-  auto props    = static_cast<const LayerProps&>(d.layers[1]);
+  auto props    = static_cast<const LayerProps&>(*d.find(b));
   props.visible = false;
-  auto hide     = d.set_layer_props(1, props);
+  auto hide     = d.set_layer_props(b, props);
   rects         = d.composite_dirty(shown, bg);
   REQUIRE(rects.size() == 1);
   CHECK(rects[0].w == 300);

@@ -11,10 +11,10 @@
 
 namespace mu::detail {
 
-// stb_imageはRGBA8を返すが、Image::data_はBGRA8順(video_reader.cppのkOutputPixFmtと同じ)前提
+// Image::data_はstb_imageと同じRGBA8順
 struct StbImageHandle {
   int width = 0, height = 0;
-  std::vector<uint8_t> bgra;
+  std::vector<uint8_t> rgba;
 };
 
 static bool fn_init() { return true; }
@@ -35,13 +35,7 @@ static InputHandle fn_open(const char* file) {
   }
   handle->width  = w;
   handle->height = h;
-  handle->bgra.resize((size_t)w * h * 4);
-  for(size_t i = 0; i < (size_t)w * h; i++) {
-    handle->bgra[i * 4 + 0] = rgba[i * 4 + 2]; // B
-    handle->bgra[i * 4 + 1] = rgba[i * 4 + 1]; // G
-    handle->bgra[i * 4 + 2] = rgba[i * 4 + 0]; // R
-    handle->bgra[i * 4 + 3] = rgba[i * 4 + 3]; // A
-  }
+  handle->rgba.assign(rgba, rgba + (size_t)w * h * 4);
   stbi_image_free(rgba);
   return handle;
 }
@@ -67,8 +61,8 @@ static bool fn_info_get(InputHandle ih, EntityInfo* iip) {
 static int fn_read_video(InputHandle ih, int frame, void* buf) {
   if(ih == nullptr || buf == nullptr || frame != 0) return 0; // 静止画はフレーム0のみ
   auto h = (StbImageHandle*)ih;
-  std::memcpy(buf, h->bgra.data(), h->bgra.size());
-  return (int)h->bgra.size();
+  std::memcpy(buf, h->rgba.data(), h->rgba.size());
+  return (int)h->rgba.size();
 }
 
 InputPluginTable plg_image_reader = {

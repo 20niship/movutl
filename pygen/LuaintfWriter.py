@@ -51,6 +51,7 @@ class LuaIntfWriter:
             "#include <movutl/asset/framebuffer.hpp>\n"
             "#include <movutl/asset/group.hpp>\n"
             "#include <movutl/asset/camera.hpp>\n"
+            "#include <movutl/asset/paint.hpp>\n"
             "#include <movutl/asset/scene_change.hpp>\n"
             "#include <movutl/asset/shape.hpp>\n"
             "#include <movutl/asset/compo_ref.hpp>\n"

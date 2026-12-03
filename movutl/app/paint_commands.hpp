@@ -24,7 +24,7 @@ private:
 void push_paint_edit(std::unique_ptr<PaintEdit> edit);
 
 namespace detail {
-void register_paint_commands(); // ツール切替・ブラシサイズ/不透明度・描画色のコマンド
+void register_paint_commands(); // ツール切替・ブラシ・描画色・選択範囲・変形・レイヤーのコマンド
 }
 
 } // namespace mu

@@ -9,8 +9,7 @@ namespace mu {
 Ref<FramebufferEntt> FramebufferEntt::Create(const char* name) {
   auto f  = cutil::make_ref<FramebufferEntt>();
   f->name = name;
-  Project::Get()->entities.push_back(f);
-  f->guid_ = Project::Get()->entities.size();
+  Project::AddEntity(f);
   return f;
 }
 

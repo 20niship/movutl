@@ -22,8 +22,16 @@ void CommandBarPanel::Update() {
       bool (*enabled)();
     };
     static constexpr Item kItems[] = {
-      {"paint_new", ICON_FA_FILE, "新規", nullptr}, {"paint_open", ICON_FA_FOLDER_OPEN, "開く", nullptr}, {"paint_save", ICON_FA_FLOPPY_DISK, "保存", nullptr},
-      {nullptr, nullptr, nullptr, nullptr},         {"undo", ICON_FA_ROTATE_LEFT, "取り消し", can_undo},  {"redo", ICON_FA_ROTATE_RIGHT, "やり直し", can_redo},
+      {"paint_new", ICON_FA_FILE, "新規", nullptr},
+      {"paint_open", ICON_FA_FOLDER_OPEN, "開く", nullptr},
+      {"paint_save", ICON_FA_FLOPPY_DISK, "保存", nullptr},
+      {nullptr, nullptr, nullptr, nullptr},
+      {"undo", ICON_FA_ROTATE_LEFT, "取り消し", can_undo},
+      {"redo", ICON_FA_ROTATE_RIGHT, "やり直し", can_redo},
+      {nullptr, nullptr, nullptr, nullptr},
+      {"paint_clear", ICON_FA_DELETE_LEFT, "消去", nullptr},
+      {"paint_fill", ICON_FA_FILL, "塗りつぶし", nullptr},
+      {"paint_deselect", ICON_FA_BORDER_NONE, "選択解除", [] { return paint_editor().doc() && paint_editor().doc()->selection() != nullptr; }},
     };
     bool first = true, separate = false;
     for(const auto& item : kItems) {

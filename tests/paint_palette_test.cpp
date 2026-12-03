@@ -104,18 +104,18 @@ TEST_CASE("PaintEditorState: 描画に使った色をカラーヒストリーに
 
 TEST_CASE("PaintDocument: ストローク中でもレイヤーの属性は変えられる(名前の確定がキャンバスのクリックより後になる)") {
   PaintDocument d(16, 16);
-  d.add_layer("a");
-  REQUIRE(d.begin_stroke(0, BrushSettings()));
+  const LayerId a = d.add_layer("a");
+  REQUIRE(d.begin_stroke(a, BrushSettings()));
   d.add_sample({4, 4, 1});
-  LayerProps p = d.layers[0];
+  LayerProps p = *d.find(a);
   p.name       = "b";
-  auto rename  = d.set_layer_props(0, p);
+  auto rename  = d.set_layer_props(a, p);
   REQUIRE(rename);
   CHECK(d.stroking());
   auto stroke = d.end_stroke();
   REQUIRE(stroke);
   stroke->undo();
   rename->undo();
-  CHECK(d.layers[0].name == "a");
-  CHECK(d.layers[0].img.get(4, 4)[3] == 0);
+  CHECK(d.find(a)->name == "a");
+  CHECK(d.find(a)->img.get(4, 4)[3] == 0);
 }

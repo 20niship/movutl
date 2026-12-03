@@ -60,6 +60,7 @@ enum EntityType {
   EntityType_Effect      = 1 << 15,
   EntityType_Midi        = 1 << 16, // VST音源で再生するMIDIノート列(MidiEntt)
   EntityType_SceneChange = 1 << 17, // AviUtlのシーンチェンジ(SceneChangeEntt)
+  EntityType_Paint       = 1 << 18, // ペイント文書(PaintEntt)
 };
 MOVUTL_DEFINE_ENUM_ATTR_BITFLAGS(EntityType);
 
@@ -170,7 +171,7 @@ public:
   virtual constexpr EntityType getType() const = 0;
 
   // pos_/anchor_/scale_/rotation_/alpha_による描画変換を持つ(=描画系の)Entityか。インスペクタの変換欄表示に使う
-  bool has_transform() const { return getType() & (EntityType_Movie | EntityType_Image | EntityType_3DText | EntityType_Polygon | EntityType_Framebuffer | EntityType_Scene | EntityType_Group | EntityType_Camera); }
+  bool has_transform() const { return getType() & (EntityType_Movie | EntityType_Image | EntityType_3DText | EntityType_Polygon | EntityType_Framebuffer | EntityType_Scene | EntityType_Group | EntityType_Camera | EntityType_Paint); }
 
   // composite()へ渡す元画像のサイズと基点の既定位置のずれ(画像中心基準)。ビューアのギズモが枠を求めるのに使う。画像が無い/不明ならfalse
   virtual bool source_size(Vec2& size, Vec2& origin_offset) const {

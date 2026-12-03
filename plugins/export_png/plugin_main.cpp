@@ -10,7 +10,6 @@
 #include <movutl/plugin/abi.h>
 #include <movutl/plugin/output.hpp>
 #include <movutl/plugin/plugin.hpp>
-#include <vector>
 
 namespace mu::detail {
 
@@ -44,7 +43,6 @@ static void* fn_open(const char* path, int, int, float, int, int, const cutil::P
   return h;
 }
 
-// Image::data_はBGRA8順のため、stb_image_writeへ渡す前にRGBA8へ並び替える(image_readerの逆変換)
 static bool fn_write_frame(void* handle, const Image* img, int frame) {
   if(handle == nullptr || img == nullptr) return false;
   auto h = (PngExportHandle*)handle;
@@ -53,16 +51,7 @@ static bool fn_write_frame(void* handle, const Image* img, int frame) {
   std::snprintf(numbuf, sizeof(numbuf), "%0*d", h->digits, frame);
   fs::path out = h->dir / (h->stem + "_" + numbuf + ".png");
 
-  std::vector<uint8_t> rgba(img->size() * 4);
-  for(size_t i = 0; i < img->size(); i++) {
-    const Vec4b& px = (*img)[i];
-    rgba[i * 4 + 0] = px[2]; // R
-    rgba[i * 4 + 1] = px[1]; // G
-    rgba[i * 4 + 2] = px[0]; // B
-    rgba[i * 4 + 3] = px[3]; // A
-  }
-
-  if(stbi_write_png(out.string().c_str(), (int)img->width, (int)img->height, 4, rgba.data(), (int)img->width * 4) == 0) {
+  if(stbi_write_png(out.string().c_str(), (int)img->width, (int)img->height, 4, &(*img)[0], (int)img->width * 4) == 0) {
     LOG_F(ERROR, "Failed to write png: %s", out.string().c_str());
     return false;
   }

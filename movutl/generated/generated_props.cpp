@@ -15,6 +15,7 @@
 #include <movutl/asset/composition.hpp>
 #include <movutl/asset/framebuffer.hpp>
 #include <movutl/asset/group.hpp>
+#include <movutl/asset/paint.hpp>
 #include <movutl/asset/scene_change.hpp>
 #include <movutl/core/anim.hpp>
 #include <movutl/core/prop_types.hpp>
@@ -294,6 +295,25 @@ cutil::Prop Movie::getProps() const {
   return p;
 }
 void Movie::setProps(const cutil::Prop& p) { (void)p.load_to(this, getPropsInfo()); }
+const cutil::PropInfo* PaintEntt::getPropsInfo() const {
+  static const cutil::PropInfo info = [] {
+    cutil::PropInfo p;
+    p.fields.push_back(cutil::PropInfo::Field("path_", offsetof(PaintEntt, path_), cutil::prop_info_of<std::string>()));
+    p.fields.back().set_label("ファイル(.mup)");
+    p.fields.push_back(cutil::PropInfo::Field("start_frame_", offsetof(PaintEntt, start_frame_), cutil::prop_info_of<int32_t>()));
+    p.fields.back().set_label("開始フレーム");
+    p.fields.back().set_desc("クリップの先頭で表示するペイントのフレーム(0始まり)");
+    p.fields.back().min_value = 0;
+    return p;
+  }();
+  return &info;
+}
+cutil::Prop PaintEntt::getProps() const {
+  cutil::Prop p;
+  p.dump(this, getPropsInfo());
+  return p;
+}
+void PaintEntt::setProps(const cutil::Prop& p) { (void)p.load_to(this, getPropsInfo()); }
 const cutil::PropInfo* SceneChangeEntt::getPropsInfo() const {
   static const cutil::PropInfo info = [] {
     cutil::PropInfo p;

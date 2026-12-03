@@ -1,3 +1,4 @@
+#include <movutl/asset/project.hpp>
 #include <movutl/core/opencv_compat.hpp>
 //
 #include <cmath>
@@ -135,6 +136,7 @@ Ref<ShapeEntt> ShapeEntt::Create(const char* name, ShapeType type) {
   auto ent         = Ref<ShapeEntt>(new ShapeEntt());
   ent->name        = name;
   ent->shape_type_ = type;
+  Project::AddEntity(ent);
   return ent;
 }
 

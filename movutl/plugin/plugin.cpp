@@ -65,6 +65,10 @@ bool abi_register_output_plugin(const OutputPluginTable* t) {
 
 bool abi_register_stroke_plugin(const StrokePluginTable* t) {
   if(t == nullptr) return false;
+  if(t->abi != kStrokeAbi) { // 他のメンバーは読まない(古い配置かもしれない)
+    LOG_F(WARNING, "ブラシプラグインのビルドが古いため登録しません。再ビルドしてください");
+    return false;
+  }
   StrokePluginTable copy = *t;
   if(copy.fn_init) copy.fn_init(&copy.props, &copy.defaults);
   return StrokeRegistry::Get().register_type(copy);

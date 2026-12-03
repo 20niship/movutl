@@ -23,6 +23,7 @@
 #include <movutl/asset/entity.hpp>
 #include <movutl/asset/framebuffer.hpp>
 #include <movutl/asset/group.hpp>
+#include <movutl/asset/paint.hpp>
 #include <movutl/asset/scene_change.hpp>
 #include <movutl/asset/shape.hpp>
 #include <movutl/binding/imgui_binding.hpp>
@@ -122,6 +123,7 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addConstant("EntityType_Effect", EntityType::EntityType_Effect)
     .addConstant("EntityType_Midi", EntityType::EntityType_Midi)
     .addConstant("EntityType_SceneChange", EntityType::EntityType_SceneChange)
+    .addConstant("EntityType_Paint", EntityType::EntityType_Paint)
     .endModule()
     .beginModule("ImageFormat")
     .addConstant("ImageFormatRGB", ImageFormat::ImageFormatRGB)
@@ -395,6 +397,19 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addVariable("aspect_", static_cast<float Movie::*>(&Entity::aspect_))     // float
     .addVariable("alpha_", static_cast<float Movie::*>(&Entity::alpha_))       // float
     .endClass()
+    .beginClass<PaintEntt>("PaintEntt")
+    .addStaticFunction("Create", &PaintEntt::Create)
+    .addFunction("new_document", &PaintEntt::new_document)
+    .addFunction("save_document", &PaintEntt::save_document)
+    .addFunction("unsaved", &PaintEntt::unsaved)
+    .addFunction("poll_changed", &PaintEntt::poll_changed)
+    .addFunction("paint_frame", &PaintEntt::paint_frame)
+    .addFunction("comp_frame", &PaintEntt::comp_frame)
+    .addFunction("getType", &PaintEntt::getType)
+    .addFunction("source_size", &PaintEntt::source_size)
+    .addVariable("path_", &PaintEntt::path_)               // std::string
+    .addVariable("start_frame_", &PaintEntt::start_frame_) // int32_t
+    .endClass()
     .beginClass<Placement>("Placement")
     .addVariable("x", &Placement::x)               // double
     .addVariable("x", &Placement::x)               // double
@@ -418,6 +433,8 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addStaticFunction("New", &Project::New)
     .addStaticFunction("Save", &Project::Save)
     .addStaticFunction("Load", &Project::Load)
+    .addStaticFunction("AddEntity", &Project::AddEntity)
+    .addStaticFunction("NextEntityGuid", &Project::NextEntityGuid)
     .addStaticFunction("AddComposition", &Project::AddComposition)
     .addFunction("get_main_comp", &Project::get_main_comp)
     .addStaticFunction("GetActiveCompo", &Project::GetActiveCompo)
@@ -533,13 +550,15 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addFunction("get_selected_entts", static_cast<std::vector<Ref<Entity> > (*)()>(&get_selected_entts))
     .addFunction("goto_frame", static_cast<void (*)(int)>(&goto_frame))
     .addFunction("has_project_path", static_cast<bool (*)()>(&has_project_path))
+    .addFunction("has_unsaved_project_paint", static_cast<bool (*)()>(&has_unsaved_project_paint))
     .addFunction("import_media_file", static_cast<Ref<Entity> (*)(const char*)>(&import_media_file))
     .addFunction("init", static_cast<void (*)()>(&init))
+    .addFunction("invalidate_changed_paint", static_cast<void (*)()>(&invalidate_changed_paint))
     .addFunction("is_playing", static_cast<bool (*)()>(&is_playing))
     .addFunction("is_shortcut_held", static_cast<bool (*)(const std::string&)>(&is_shortcut_held))
     .addFunction("new_project", static_cast<void (*)()>(&new_project))
     .addFunction("open_file", static_cast<bool (*)(const char*)>(&open_file))
-    .addFunction("open_project", static_cast<void (*)(const char*)>(&open_project))
+    .addFunction("open_project", static_cast<bool (*)(const char*)>(&open_project))
     .addFunction("pause", static_cast<void (*)()>(&pause))
     .addFunction("play", static_cast<void (*)()>(&play))
     .addFunction("register_imgui_style", static_cast<void (*)(const char*, const ImGuiStyle&)>(&register_imgui_style))
@@ -551,8 +570,8 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addFunction("reset", static_cast<void (*)()>(&reset))
     .addFunction("reset_workspace", static_cast<void (*)()>(&reset_workspace))
     .addFunction("run_lua_file", static_cast<bool (*)(const char*)>(&run_lua_file))
-    .addFunction("save_project", static_cast<void (*)()>(&save_project))
-    .addFunction("save_project_as", static_cast<void (*)(const char*)>(&save_project_as))
+    .addFunction("save_project", static_cast<bool (*)()>(&save_project))
+    .addFunction("save_project_as", static_cast<bool (*)(const char*)>(&save_project_as))
     .addFunction("select_entt", static_cast<void (*)(const Ref<Entity>&)>(&select_entt))
     .addFunction("select_entt_by_index", static_cast<bool (*)(int)>(&select_entt_by_index))
     .addFunction("select_entts", static_cast<void (*)(const std::vector<Ref<Entity> >&)>(&select_entts))

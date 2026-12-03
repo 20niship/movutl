@@ -1,17 +1,29 @@
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <map>
+#include <movutl/core/anim.hpp>
+#include <movutl/core/filesystem.hpp>
 #include <movutl/paint/brush.hpp>
+#include <mutex>
 #include <stb_image.h>
 
 namespace mu {
 
+float eval_brush_curve(const BrushCurve& c, float t) {
+  if(c[0] == c[1] && c[2] == c[3]) return t;
+  return std::clamp((float)detail::eval_cubic_bezier(c[0], c[1], c[2], c[3], t), 0.0f, 1.0f);
+}
+
 void CircleTip::render(const TipParams& p, int w, int h, float* mask) const {
+  // 見た目の太さが変わらないように、ぼかし幅の増減は外周の内と外へ半分ずつ振り分ける
+  const float outer = aa_ > 0 ? p.radius + (aa_ - 1.0f) * 0.5f : std::max(p.radius, 0.71f); // ぼかさない時も1px以上は塗る
   const float inner = p.radius * std::clamp(hardness_, 0.0f, 1.0f);
-  const float edge  = std::max(p.radius - inner, 1.0f); // 最低1pxはぼかしてアンチエイリアスにする
+  const float edge  = std::max({outer - inner, aa_, 0.001f}); // 最低aa_pxはぼかしてアンチエイリアスにする
   for(int j = 0; j < h; j++) {
     for(int i = 0; i < w; i++) {
       const float d = std::hypot(i + 0.5f - p.cx, j + 0.5f - p.cy);
-      if(d < p.radius) mask[j * w + i] = std::clamp((p.radius - d) / edge, 0.0f, 1.0f);
+      if(d < outer) mask[j * w + i] = std::clamp((outer - d) / edge, 0.0f, 1.0f);
     }
   }
 }
@@ -41,6 +53,34 @@ std::shared_ptr<PixelBuffer8> load_brush_image(const std::string& path) {
   for(size_t i = 0; i < img->size(); i++) img->data()[i] = Vec4b{d[i * 4], d[i * 4 + 1], d[i * 4 + 2], d[i * 4 + 3]};
   stbi_image_free(d);
   return img;
+}
+
+namespace {
+std::filesystem::path brush_dir() { return std::filesystem::path(fs_get_asset_path()) / "brushes"; }
+} // namespace
+
+std::shared_ptr<const PixelBuffer8> brush_asset(const std::string& file) {
+  // 読み込んだ設定ファイルから任意のパスを開かないように、名前だけを受け付ける
+  if(file.empty() || file.find_first_of("/\\:") != std::string::npos || file.find("..") != std::string::npos) return nullptr;
+  static std::mutex mutex;
+  static std::map<std::string, std::shared_ptr<const PixelBuffer8>> cache;
+  const std::lock_guard lock(mutex);
+  const auto it = cache.find(file);
+  if(it != cache.end()) return it->second;
+  std::shared_ptr<const PixelBuffer8> img = load_brush_image((brush_dir() / file).string());
+  if(img) cache.emplace(file, img);
+  return img;
+}
+
+std::vector<std::string> list_brush_assets() {
+  std::vector<std::string> v;
+  std::error_code ec;
+  for(std::filesystem::directory_iterator it(brush_dir(), ec), end; !ec && it != end; it.increment(ec)) {
+    const auto ext = it->path().extension();
+    if(ext == ".png" || ext == ".jpg" || ext == ".bmp") v.push_back(it->path().filename().string());
+  }
+  std::sort(v.begin(), v.end());
+  return v;
 }
 
 float BrushTexture::sample(int x, int y) const {

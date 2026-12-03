@@ -1,6 +1,9 @@
 #include <IconsFontAwesome6.h>
 #include <algorithm>
+#include <cstdio>
+#include <movutl/core/status_log.hpp>
 #include <movutl/gui/paint/palettes.hpp>
+#include <movutl/gui/paint/subtool_detail_panel.hpp>
 #include <movutl/gui/workspace_presets.hpp>
 
 namespace mu {
@@ -20,7 +23,7 @@ void SubToolPanel::Update() {
   }
 
   // 一覧の変更はPresetのアドレスを無効にするので、描画の後で行う
-  enum class Op { None, Select, Duplicate, Remove, Up, Down };
+  enum class Op { None, Select, Duplicate, Remove, Up, Down, Rename, Export };
   Op op = Op::None;
   std::string target;
   const auto request = [&](Op o, const std::string& name) { op = o, target = name; };
@@ -68,11 +71,15 @@ void SubToolPanel::Update() {
             }
           }
           if(ImGui::BeginPopupContextItem("##menu")) {
+            if(ImGui::MenuItem("サブツール名の変更")) request(Op::Rename, p->name);
             if(ImGui::MenuItem("サブツールの複製")) request(Op::Duplicate, p->name);
             if(ImGui::MenuItem("サブツールの削除", nullptr, false, presets.size() > 1)) request(Op::Remove, p->name);
             ImGui::Separator();
             if(ImGui::MenuItem("上へ移動")) request(Op::Up, p->name);
             if(ImGui::MenuItem("下へ移動")) request(Op::Down, p->name);
+            ImGui::Separator();
+            if(ImGui::MenuItem("サブツールの書き出し")) request(Op::Export, p->name);
+            if(ImGui::MenuItem("サブツールの読み込み")) request_subtool_import();
             ImGui::EndPopup();
           }
           const std::string size = std::to_string((int)(p->current.size + 0.5f));
@@ -95,6 +102,9 @@ void SubToolPanel::Update() {
     if(ImGui::Button(ICON_FA_TRASH_CAN "##del")) request(Op::Remove, selected->name);
     ImGui::SetItemTooltip("サブツールの削除");
     ImGui::EndDisabled();
+    ImGui::SameLine();
+    if(ImGui::Button(ICON_FA_FILE_IMPORT "##import")) request_subtool_import();
+    ImGui::SetItemTooltip("サブツールの読み込み");
   }
 
   // 削除は元に戻せないので確認する
@@ -113,6 +123,22 @@ void SubToolPanel::Update() {
     if(ImGui::Button("キャンセル") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
   }
+  if(op == Op::Rename) {
+    ImGui::OpenPopup("サブツール名の変更##rename");
+    renaming_ = target;
+    std::snprintf(name_, sizeof(name_), "%s", target.c_str());
+  }
+  if(ImGui::BeginPopupModal("サブツール名の変更##rename", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if(ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    const bool enter = ImGui::InputText("##name", name_, sizeof(name_), ImGuiInputTextFlags_EnterReturnsTrue);
+    if(ImGui::Button("変更") || enter) {
+      if(renaming_ != name_ && !st.brushes.rename(tool, renaming_, name_)) push_status_log(StatusLevel::Warning, "その名前は使えません(空か、同じ名前があります)");
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if(ImGui::Button("キャンセル") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+  }
   ImGui::PopID();
 
   switch(op) {
@@ -120,6 +146,7 @@ void SubToolPanel::Update() {
     case Op::Duplicate: st.brushes.duplicate(tool, target); break;
     case Op::Up: st.brushes.move(tool, target, -1); break;
     case Op::Down: st.brushes.move(tool, target, +1); break;
+    case Op::Export: request_subtool_export(tool, target); break;
     default: break;
   }
   ImGui::End();

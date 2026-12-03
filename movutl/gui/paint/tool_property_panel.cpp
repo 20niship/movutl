@@ -2,8 +2,12 @@
 #include <algorithm>
 #include <cmath>
 #include <movutl/gui/paint/palettes.hpp>
+#include <movutl/gui/paint/subtool_detail_panel.hpp>
 #include <movutl/gui/widgets.hpp>
 #include <movutl/gui/workspace_presets.hpp>
+#include <movutl/paint/tools/crop_tool.hpp>
+#include <movutl/paint/tools/fill_tool.hpp>
+#include <movutl/paint/tools/select_tool.hpp>
 
 namespace mu {
 namespace {
@@ -15,8 +19,6 @@ bool percent_slider(float* v, int min, int max) {
   *v = p / 100.0f;
   return true;
 }
-
-void angle_slider(float* rad) { ImGui::SliderAngle("##v", rad, -180.0f, 180.0f, "%.0f°", ImGuiSliderFlags_AlwaysClamp); }
 
 // 設定項目の並び。縦長のパレットは「ラベル左・値右」の表、横長(オプションバー)は横に並べて折り返す
 struct Rows {
@@ -40,6 +42,184 @@ struct Rows {
   }
 };
 
+void int_input(int* v, int min, int max) {
+  if(ImGui::InputInt("##v", v, 1, 10)) *v = std::clamp(*v, min, max);
+}
+
+// 塗りつぶしと自動選択で共通の、領域の選び方
+void region_rows(Rows& row, RegionOptions& o) {
+  row("色の誤差", [&] { int_input(&o.tolerance, 0, 255); });
+  row("隙間閉じ", [&] {
+    int_input(&o.close_gap, 0, 100);
+    ImGui::SetItemTooltip("この幅(px)程度までの線の切れ目から漏れないようにする");
+  });
+  row("領域拡縮", [&] {
+    int_input(&o.expand, -100, 100);
+    ImGui::SetItemTooltip("選んだ領域を広げる(正)/縮める(負) px");
+  });
+  row("隣接ピクセルのみ", [&] { ImGui::Checkbox("##v", &o.contiguous); });
+  row("参照", [&] {
+    constexpr const char* kNames[] = {"編集レイヤー", "参照レイヤー", "すべてのレイヤー"}; // LayerRefの順
+    int i                          = (int)o.refer;
+    if(ImGui::Combo("##v", &i, kNames, 3)) o.refer = (LayerRef)i;
+  });
+}
+
+void select_rows(Rows& row, PaintEditorState& st) {
+  row("作成方法", [&] {
+    constexpr const char* kNames[] = {"新規選択", "追加選択", "部分解除", "選択中を選択"}; // SelectOpの順
+    int i                          = (int)st.select_op;
+    if(ImGui::Combo("##v", &i, kNames, 4)) st.select_op = (SelectOp)i;
+    ImGui::SetItemTooltip("Shift: 追加選択 / Alt: 部分解除 / Shift+Alt: 選択中を選択");
+  });
+}
+
+void select_buttons(PaintEditorState& st) {
+  if(ImGui::Button("すべて選択")) st.select_all();
+  flow_same_line(ImGui::CalcTextSize("反転").x + ImGui::GetStyle().FramePadding.x * 2);
+  ImGui::BeginDisabled(!st.doc() || !st.doc()->selection());
+  if(ImGui::Button("反転")) st.invert_selection();
+  flow_same_line(ImGui::CalcTextSize("選択解除").x + ImGui::GetStyle().FramePadding.x * 2);
+  if(ImGui::Button("選択解除")) st.deselect();
+  ImGui::EndDisabled();
+}
+
+constexpr float kDegree = 180.0f / 3.14159265f;
+
+// 変形の数値入力。操作中は速い表示にして、離した時に滑らかにする
+void transform_rows(Rows& row, PaintDocument& d, bool& keep_ratio) {
+  PaintTransform t = d.transform();
+  bool changed     = false;
+  bool finished    = false;
+  const auto drag  = [&](const char* label, float* v, float speed, const char* fmt) {
+    row(label, [&] {
+      changed |= ImGui::DragFloat("##v", v, speed, 0.0f, 0.0f, fmt);
+      finished |= ImGui::IsItemDeactivatedAfterEdit();
+      ImGui::SetItemTooltip("ドラッグで増減、ダブルクリックで数値入力");
+    });
+  };
+  const float old_x = t.sx * 100.0f, old_y = t.sy * 100.0f, old_degree = t.angle * kDegree;
+  float sx = old_x, sy = old_y, degree = old_degree;
+  drag("位置 X", &t.dx, 1.0f, "%.0f px");
+  drag("位置 Y", &t.dy, 1.0f, "%.0f px");
+  drag("拡大率 横", &sx, 0.5f, "%.1f%%");
+  drag("拡大率 縦", &sy, 0.5f, "%.1f%%");
+  drag("回転角", &degree, 0.5f, "%.1f°");
+  row("縦横比固定", [&] { ImGui::Checkbox("##v", &keep_ratio); });
+  // 触っていない値は単位の変換を通さない(誤差で値が動かないように)
+  if(sx != old_x) {
+    if(keep_ratio && old_x != 0.0f) t.sy *= sx / old_x;
+    t.sx = sx / 100.0f;
+  }
+  if(sy != old_y) {
+    if(keep_ratio && old_y != 0.0f) t.sx *= sy / old_y;
+    t.sy = sy / 100.0f;
+  }
+  if(degree != old_degree) t.angle = degree / kDegree;
+  row("反転", [&] {
+    if(ImGui::Button("左右")) {
+      t.sx    = -t.sx;
+      changed = finished = true;
+    }
+    ImGui::SameLine();
+    if(ImGui::Button("上下")) {
+      t.sy    = -t.sy;
+      changed = finished = true;
+    }
+  });
+  if(changed)
+    d.set_transform(t, finished);
+  else if(finished)
+    d.set_transform(d.transform(), true);
+}
+
+// 切り抜きの枠の数値と比率、確定と中止
+void crop_rows(Rows& row, PaintEditorState& st, CropTool& crop) {
+  PaintDocument& d = *st.doc();
+  row("比率", [&] {
+    constexpr const char* kNames[] = {"指定なし", "元の比率", "1 : 1", "4 : 3", "3 : 2", "16 : 9"};
+    constexpr float kRatios[]      = {0, -1, 1, 4.0f / 3, 1.5f, 16.0f / 9};
+    int i                          = (int)(std::find(std::begin(kRatios), std::end(kRatios), crop.ratio) - std::begin(kRatios));
+    if(ImGui::Combo("##v", &i, kNames, 6)) {
+      crop.ratio = kRatios[i];
+      crop.apply_ratio(d);
+    }
+  });
+  PaintRect r      = crop.box(d);
+  bool changed     = false;
+  const auto input = [&](const char* label, int* v, int min) {
+    row(label, [&] {
+      if(ImGui::InputInt("##v", v, 1, 10)) {
+        *v      = std::clamp(*v, min, PaintEditorState::kMaxCanvasSize);
+        changed = true;
+      }
+    });
+  };
+  input("X", &r.x, -PaintEditorState::kMaxCanvasSize);
+  input("Y", &r.y, -PaintEditorState::kMaxCanvasSize);
+  input("幅", &r.w, 1);
+  input("高さ", &r.h, 1);
+  if(changed) crop.set_box(d, r);
+}
+
+// ブラシを使わないツールの設定
+void other_tool(PaintEditorState& st, bool wide, bool& keep_ratio) {
+  Tool& tool = st.tools.active();
+  Rows row{wide};
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextUnformatted(tool.name.c_str());
+  if(wide) ImGui::SameLine();
+  auto* fill           = dynamic_cast<FillTool*>(&tool);
+  auto* wand           = dynamic_cast<WandTool*>(&tool);
+  auto* select         = dynamic_cast<SelectTool*>(&tool);
+  PaintDocument* doc   = st.doc();
+  const bool transform = tool.id == "transform";
+  auto* crop           = dynamic_cast<CropTool*>(&tool);
+  if(fill || wand || select || (crop && doc) || (transform && doc && doc->transforming())) {
+    if(wide || wd_table_begin("##props")) {
+      if(wand || select) select_rows(row, st);
+      if(fill) {
+        region_rows(row, fill->options);
+        row("不透明度", [&] { percent_slider(&fill->options.opacity, 1, 100); });
+      }
+      if(wand) region_rows(row, wand->options);
+      if(transform) transform_rows(row, *doc, keep_ratio);
+      if(crop) crop_rows(row, st, *crop);
+      if(!wide) wd_table_end();
+    }
+  }
+  if(wand || select) {
+    if(wide) flow_same_line(260);
+    select_buttons(st);
+  } else if(transform) {
+    if(wide) flow_same_line(200);
+    if(doc && doc->transforming()) {
+      if(ImGui::Button(ICON_FA_CHECK " 確定")) st.commit_transform();
+      ImGui::SetItemTooltip("Enter");
+      ImGui::SameLine();
+      if(ImGui::Button(ICON_FA_XMARK " 中止")) st.cancel_transform();
+      ImGui::SetItemTooltip("Esc");
+    } else {
+      if(ImGui::Button("変形を開始")) st.begin_transform();
+      ImGui::SetItemTooltip("Ctrl+T");
+    }
+  } else if(crop) {
+    if(wide) flow_same_line(200);
+    ImGui::BeginDisabled(!doc || !crop->pending(*doc));
+    if(ImGui::Button(ICON_FA_CHECK " 確定")) st.commit_crop();
+    ImGui::SetItemTooltip("Enter");
+    ImGui::SameLine();
+    if(ImGui::Button(ICON_FA_XMARK " 中止")) st.cancel_crop();
+    ImGui::SetItemTooltip("Esc");
+    ImGui::EndDisabled();
+    if(!wide) ImGui::TextWrapped("キャンバスをドラッグして残す範囲を指定します。枠の角と辺で調整できます");
+  } else if(tool.id == "move_layer") {
+    ImGui::TextWrapped("ドラッグでレイヤー(選択範囲があればその中)を移動します");
+  } else if(tool.id == "eyedropper") {
+    ImGui::TextWrapped("クリックした所の色を描画色にします");
+  }
+}
+
 } // namespace
 
 void ToolPropertyPanel::Update() {
@@ -49,15 +229,15 @@ void ToolPropertyPanel::Update() {
   }
   BrushPreset* p = paint_editor().preset();
   if(!p) {
-    ImGui::TextDisabled("%s: 設定項目はありません", paint_editor().tools.active().name.c_str());
+    const ImVec2 size      = ImGui::GetContentRegionAvail();
+    static bool keep_ratio = false;
+    other_tool(paint_editor(), size.x > size.y * 3.0f, keep_ratio);
     ImGui::End();
     return;
   }
-  BrushSettings& s   = p->current;
   const ImVec2 area  = ImGui::GetContentRegionAvail();
   const float footer = ImGui::GetFrameHeightWithSpacing();
   Rows row{area.x > area.y * 3.0f};
-  const auto slider = [](float* v, float min, float max, const char* fmt, ImGuiSliderFlags flags = 0) { ImGui::SliderFloat("##v", v, min, max, fmt, flags | ImGuiSliderFlags_AlwaysClamp); };
 
   // 縦長のパレットでは下端のボタン列を常に見せ、設定項目だけをスクロールする
   if(!row.wide) ImGui::BeginChild("##body", ImVec2(0, -footer));
@@ -66,27 +246,7 @@ void ToolPropertyPanel::Update() {
   if(row.wide) ImGui::SameLine();
 
   if(row.wide || wd_table_begin("##props")) {
-    row("ブラシサイズ", [&] { slider(&s.size, 1.0f, PaintEditorState::kMaxBrushSize, "%.1f", ImGuiSliderFlags_Logarithmic); });
-    row("硬さ", [&] { percent_slider(&s.hardness, 0, 100); });
-    row("不透明度", [&] { percent_slider(&s.opacity, 1, 100); });
-    row("間隔", [&] { percent_slider(&s.spacing, 1, 200); });
-    row("手ブレ補正", [&] { ImGui::SliderInt("##v", &s.stabilization, 0, 100, "%d", ImGuiSliderFlags_AlwaysClamp); });
-    row("筆圧: サイズ", [&] { ImGui::Checkbox("##v", &s.pressure_size); });
-    row("筆圧: 不透明度", [&] { ImGui::Checkbox("##v", &s.pressure_opacity); });
-    if(s.engine == "airbrush") {
-      row("連続吹き付け", [&] { slider(&s.airbrush_rate, 0.0f, 10.0f, "%.1f"); });
-    } else if(s.engine == "watercolor") {
-      row("下地混色", [&] { percent_slider(&s.water_mix, 0, 100); });
-      row("水彩境界", [&] { percent_slider(&s.edge_darkening, 0, 100); });
-    } else if(s.engine == "tone") {
-      row("網点の間隔", [&] { slider(&s.tone_pitch, 2.0f, 64.0f, "%.1f px"); });
-      row("網点の角度", [&] { angle_slider(&s.tone_angle); });
-    } else if(s.engine == "particle") {
-      row("粒の数", [&] { ImGui::SliderInt("##v", &s.particle_count, 1, 100, "%d", ImGuiSliderFlags_AlwaysClamp); });
-      row("粒の大きさ", [&] { percent_slider(&s.particle_size, 1, 100); });
-    } else if(s.engine == "pattern") {
-      row("模様の拡大率", [&] { percent_slider(&s.pattern_scale, 10, 400); });
-    }
+    tool_property_items(*p, row); // 項目はサブツール詳細の「ツールプロパティに表示」で選ぶ
     if(!row.wide) wd_table_end();
   }
 

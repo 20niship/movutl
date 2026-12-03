@@ -18,6 +18,7 @@
 #include <movutl/asset/group.hpp>
 #include <movutl/core/command.hpp>
 #include <movutl/gui/gui.hpp>
+#include <movutl/gui/paint/document_ui.hpp>
 #include <movutl/gui/timeline.hpp>
 #include <string>
 #include <tuple>
@@ -496,6 +497,7 @@ static const char* entt_type_label(const Entity* e) {
     case EntityType_Midi: return "MIDI";
     case EntityType_Camera: return "カメラ制御";
     case EntityType_SceneChange: return "シーンチェンジ";
+    case EntityType_Paint: return "ペイント";
     default: return "オブジェクト";
   }
 }
@@ -521,6 +523,7 @@ bool TimelineAddEntityMenu(int frame, int layer) {
       if(ImGui::MenuItem(names[i])) picked = add(EntityType_Polygon, (int)types[i]);
     ImGui::EndMenu();
   }
+  if(ImGui::MenuItem(ICON_FA_PAINTBRUSH " ペイント")) picked = add(EntityType_Paint);
   if(ImGui::MenuItem(ICON_FA_TV " フレームバッファ")) picked = add(EntityType_Framebuffer);
   if(ImGui::MenuItem(ICON_FA_LAYER_GROUP " グループ制御")) picked = add(EntityType_Group);
   if(ImGui::MenuItem(ICON_FA_VIDEO " カメラ制御")) picked = add(EntityType_Camera);
@@ -1133,6 +1136,12 @@ bool BeginTrack(const Ref<Entity>& entity) {
       }
       collect_snap_points(entity.get());
     }
+  }
+
+  // ペイントはダブルクリックでアニメ画面へ移る
+  if(can_edit && hovered && !kf_hit && entity->getType() == EntityType_Paint && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+    ctx_.dragging_entt = nullptr;
+    edit_paint_entity(entity);
   }
 
   // 右クリックメニュー(未選択なら先にそのクリップだけを選択)

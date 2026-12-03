@@ -8,6 +8,7 @@
 #include <movutl/core/command.hpp>
 #include <movutl/gui/export_window.hpp>
 #include <movutl/gui/gui.hpp>
+#include <movutl/gui/paint/anim_export.hpp>
 #include <movutl/gui/paint/document_ui.hpp>
 #include <movutl/gui/workspace_presets.hpp>
 
@@ -49,6 +50,10 @@ void render_main_menu_bar() {
       else
         open_path_popup([](const char* p) { save_project_as(p); });
     }
+    if(paint && ImGui::MenuItem("画像を配置...")) run_command("paint_place_image");
+    if(paint && ImGui::MenuItem("画像を書き出し (PNG / JPEG)...")) run_command("paint_export_image");
+    if(paint && ImGui::MenuItem("PSD / ORA を書き出し...")) run_command("paint_export_layered");
+    if(paint) draw_paint_anim_menu(open_path_popup);
     if(ImGui::MenuItem("EXOを読み込む")) run_command("import_exo");
     if(ImGui::BeginMenu("エクスポート")) {
       auto& plugins = detail::AppMain::Get()->output_plugins;
@@ -60,6 +65,7 @@ void render_main_menu_bar() {
     if(ImGui::MenuItem("終了", "Ctrl+Q")) GUIManager::Get()->should_close = true;
     ImGui::EndMenu();
   }
+  if(detail::is_paint_workspace()) draw_paint_menus();
   if(ImGui::BeginMenu("表示")) {
     if(ImGui::MenuItem("ツールバー")) {
     }
@@ -96,6 +102,8 @@ void render_main_menu_bar() {
       ImGui::EndMenu();
     }
     if(detail::is_paint_workspace()) {
+      ImGui::Separator();
+      if(ImGui::MenuItem("すべてのパレットを隠す", "Tab", detail::palettes_hidden())) run_command("paint_toggle_palettes");
       ImGui::Separator();
       for(const auto& panel : GUIManager::Get()->panels) {
         const auto& name = panel->window_name;

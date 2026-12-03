@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
   mu::init();
   if(argc > 1) {
     if(fs_extension(argv[1]) == "lua") {
+      Project::New(); // GUIはプロジェクトがある前提(スクリプトが作り直してもよい)
       mu::run_lua_file(argv[1]);
     } else {
       open_media_file(argv[1]);

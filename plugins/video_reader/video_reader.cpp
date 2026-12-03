@@ -20,10 +20,8 @@ extern "C" {
 
 namespace mu::detail {
 
-// 出力ピクセルフォーマットは BGRA32。
-// mu::Image::data_ は Vec4b(B,G,R,A) 順のメモリレイアウトを前提としているため
-// (従来の OpenCV 版プラグインの cv::Mat(CV_8UC4, BGR) 直接コピーと互換)。
-constexpr AVPixelFormat kOutputPixFmt = AV_PIX_FMT_BGRA;
+// 出力ピクセルフォーマットは RGBA32 (Image::data_ と同じ並び)。
+constexpr AVPixelFormat kOutputPixFmt = AV_PIX_FMT_RGBA;
 
 /// 動画ファイル1つ分のデコードコンテキスト。
 /// ハンドル毎に完全に独立しており、複数の動画を同時にオープン・読み込み可能。
@@ -32,7 +30,7 @@ struct FFmpegVideoHandle {
   AVFormatContext* fmt_ctx = nullptr;
   AVCodecContext* dec_ctx  = nullptr;
   AVFrame* frame           = nullptr; // デコーダからの出力
-  AVFrame* bgra            = nullptr; // BGRA 変換バッファ (直近デコード結果のキャッシュ)
+  AVFrame* rgba            = nullptr; // RGBA 変換バッファ (直近デコード結果のキャッシュ)
   AVFrame* pending         = nullptr; // 受け取ったが未消費の未来フレーム
   AVPacket* pkt            = nullptr;
   SwsContext* sws          = nullptr;
@@ -42,11 +40,11 @@ struct FFmpegVideoHandle {
   AVRational fps           = {30, 1};
   int64_t nb_frames        = 0;
   int64_t start_time       = 0;
-  int decoded_frame        = -1; ///< bgra に変換済みのフレーム番号 (-1 = 未デコード)
+  int decoded_frame        = -1; ///< rgba に変換済みのフレーム番号 (-1 = 未デコード)
   bool eof                 = false;
   bool has_pending         = false;
 
-  /// 直近に変換したBGRAフレームのリング。複数ワーカーが少し順不同で読みに来ても、シーク+再デコード無しで返せるようにする
+  /// 直近に変換したRGBAフレームのリング。複数ワーカーが少し順不同で読みに来ても、シーク+再デコード無しで返せるようにする
   static constexpr int kRing = 6;
   struct RingSlot {
     int frame = -1;
@@ -66,7 +64,7 @@ struct FFmpegVideoHandle {
   void release() {
     std::lock_guard<std::mutex> lock(mtx);
     if(sws) sws_freeContext(sws);
-    if(bgra) av_frame_free(&bgra);
+    if(rgba) av_frame_free(&rgba);
     if(pending) av_frame_free(&pending);
     if(frame) av_frame_free(&frame);
     if(pkt) av_packet_free(&pkt);
@@ -202,7 +200,6 @@ static InputHandle fn_open(const char* file) {
   }
   /// AVCodecParametersにtime_baseが含まれないため明示的に設定(無いとAVFrame::ptsが常にAV_NOPTS_VALUEになる)
   h->dec_ctx->pkt_timebase = st->time_base;
-  h->dec_ctx->time_base    = st->time_base;
   h->dec_ctx->thread_count = 0; /// 自動(コア数)。1080pのソフトデコードを並列化する
   h->dec_ctx->thread_type  = FF_THREAD_FRAME | FF_THREAD_SLICE;
   if(avcodec_open2(h->dec_ctx, dec, nullptr) < 0) {
@@ -219,19 +216,19 @@ static InputHandle fn_open(const char* file) {
   if(h->nb_frames <= 0 && h->fmt_ctx->duration > 0 && h->fps.num > 0) h->nb_frames = (int64_t)((double)h->fmt_ctx->duration / AV_TIME_BASE * av_q2d(h->fps));
 
   h->frame   = av_frame_alloc();
-  h->bgra    = av_frame_alloc();
+  h->rgba    = av_frame_alloc();
   h->pending = av_frame_alloc();
   h->pkt     = av_packet_alloc();
-  if(h->frame == nullptr || h->bgra == nullptr || h->pending == nullptr || h->pkt == nullptr || h->width <= 0 || h->height <= 0) {
+  if(h->frame == nullptr || h->rgba == nullptr || h->pending == nullptr || h->pkt == nullptr || h->width <= 0 || h->height <= 0) {
     LOG_F(ERROR, "Failed to allocate frame buffers: %s", file);
     delete h;
     return nullptr;
   }
-  h->bgra->format = kOutputPixFmt;
-  h->bgra->width  = h->width;
-  h->bgra->height = h->height;
-  if(av_frame_get_buffer(h->bgra, 32) < 0) {
-    LOG_F(ERROR, "Failed to allocate BGRA buffer: %s", file);
+  h->rgba->format = kOutputPixFmt;
+  h->rgba->width  = h->width;
+  h->rgba->height = h->height;
+  if(av_frame_get_buffer(h->rgba, 32) < 0) {
+    LOG_F(ERROR, "Failed to allocate RGBA buffer: %s", file);
     delete h;
     return nullptr;
   }
@@ -258,7 +255,7 @@ static bool fn_info_get(InputHandle ih, EntityInfo* iip) {
   iip->nframes           = (uint32_t)(h->nb_frames > 0 ? h->nb_frames : 0);
   iip->width             = h->width;
   iip->height            = h->height;
-  iip->format            = ImageFormatRGBA; /// メモリレイアウトはBGRA8 (Image::data_ と同一)
+  iip->format            = ImageFormatRGBA; /// メモリレイアウトはRGBA8 (Image::data_ と同一)
   iip->handler           = 0;
   iip->audio_n           = (int32_t)h->audio_total_samples;
   iip->audio_sample_rate = h->audio_native_rate;
@@ -280,16 +277,14 @@ static int decode_next(FFmpegVideoHandle* h) {
   /// デコーダへの入力が不足しているのでパケットを供給する
   while(true) {
     ret = av_read_frame(h->fmt_ctx, h->pkt);
-    if(ret < 0) { /// ストリーム終端
-      h->eof = true;
-      avcodec_send_packet(h->dec_ctx, nullptr); /// ドレインモードへ移行
+    if(ret < 0) {                               /// ストリーム終端
+      avcodec_send_packet(h->dec_ctx, nullptr); /// ドレインモードへ移行。eofはデコーダ内の残りを受け取り切ってから(AVERROR_EOF)立てる
       return 0;
     }
     if(h->pkt->stream_index != h->stream_index) {
       av_packet_unref(h->pkt);
       continue;
     }
-    av_packet_rescale_ts(h->pkt, h->fmt_ctx->streams[h->stream_index]->time_base, h->dec_ctx->time_base);
     ret = avcodec_send_packet(h->dec_ctx, h->pkt);
     av_packet_unref(h->pkt);
     if(ret < 0 && ret != AVERROR(EAGAIN)) return -1;
@@ -297,15 +292,18 @@ static int decode_next(FFmpegVideoHandle* h) {
   }
 }
 
-static void convert_to_bgra(FFmpegVideoHandle* h, AVFrame* src) {
+/// フレームの先頭からの時刻[秒]。ptsはストリームのtime_base単位(デコーダのtime_baseはFFmpegの版によって上書きされるので使わない)
+static double frame_time(const FFmpegVideoHandle* h, const AVFrame* f) { return (f->best_effort_timestamp - h->start_time) * av_q2d(h->fmt_ctx->streams[h->stream_index]->time_base); }
+
+static void convert_to_rgba(FFmpegVideoHandle* h, AVFrame* src) {
   h->sws = sws_getCachedContext(h->sws, h->width, h->height, (AVPixelFormat)src->format, h->width, h->height, kOutputPixFmt, SWS_BILINEAR, nullptr, nullptr, nullptr);
   if(h->sws == nullptr) return;
-  sws_scale(h->sws, src->data, src->linesize, 0, h->height, h->bgra->data, h->bgra->linesize);
+  sws_scale(h->sws, src->data, src->linesize, 0, h->height, h->rgba->data, h->rgba->linesize);
 }
 
 static void copy_out(FFmpegVideoHandle* h, void* buf) {
   const size_t row_bytes = (size_t)h->width * 4;
-  for(int y = 0; y < h->height; y++) memcpy((uint8_t*)buf + y * row_bytes, h->bgra->data[0] + y * h->bgra->linesize[0], row_bytes);
+  for(int y = 0; y < h->height; y++) memcpy((uint8_t*)buf + y * row_bytes, h->rgba->data[0] + y * h->rgba->linesize[0], row_bytes);
 }
 
 static int fn_read_video(InputHandle ih, int frame_no, void* buf) {
@@ -341,11 +339,11 @@ static int fn_read_video(InputHandle ih, int frame_no, void* buf) {
   const double target_sec = (double)frame_no * h->fps.den / (double)h->fps.num;
   const double frame_dur  = (double)h->fps.den / (double)h->fps.num;
   constexpr double EPS    = 0.000001;
-  /// 目標の1フレーム以内に入っていない(=読み飛ばす)フレームはBGRA変換を省く
+  /// 目標の1フレーム以内に入っていない(=読み飛ばす)フレームはRGBA変換を省く
   /// 目標の直近kRing枚は変換してリングへ入れる(順不同に来る隣接フレームの要求をシーク無しで返すため)
   auto convert_if_near = [&](AVFrame* f, double t) {
     if(t + frame_dur * (FFmpegVideoHandle::kRing - 0.001) <= target_sec) return;
-    convert_to_bgra(h, f);
+    convert_to_rgba(h, f);
     auto& slot   = h->ring[h->ring_next];
     h->ring_next = (h->ring_next + 1) % FFmpegVideoHandle::kRing;
     slot.frame   = (int)std::llround(t / frame_dur);
@@ -357,7 +355,7 @@ static int fn_read_video(InputHandle ih, int frame_no, void* buf) {
   /// 未消費の先行フレームがあれば先に処理する
   if(h->has_pending) {
     h->has_pending = false;
-    const double t = h->pending->pts * av_q2d(h->dec_ctx->time_base);
+    const double t = frame_time(h, h->pending);
     if(t <= target_sec + EPS) {
       convert_if_near(h->pending, t);
       got = true;
@@ -369,7 +367,7 @@ static int fn_read_video(InputHandle ih, int frame_no, void* buf) {
   while(!h->eof && !h->has_pending) {
     const int r = decode_next(h);
     if(r == 1) {
-      const double t = h->frame->pts * av_q2d(h->dec_ctx->time_base);
+      const double t = frame_time(h, h->frame);
       if(t <= target_sec + EPS) {
         convert_if_near(h->frame, t);
         got = true;

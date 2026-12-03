@@ -47,6 +47,8 @@ local function add_entities_ui()
     add(icons.ICON_FA_KEYBOARD, "MIDI", "MIDIを追加", "midi", movutl.EntityType.EntityType_Midi)
   end
 
+  add(icons.ICON_FA_PAINTBRUSH, "ペイント", "手描きのペイント(アニメ)を追加", "paint", movutl.EntityType.EntityType_Paint)
+
   group("テキスト・図形")
   add(icons.ICON_FA_FONT, "テキスト", "テキストを追加", "text", movutl.EntityType.EntityType_3DText)
   if tile(icons.ICON_FA_DRAW_POLYGON, "図形", "図形を追加(種類を選択)") then imgui.OpenPopup("##ADD_SHAPE_POPUP", 0) end

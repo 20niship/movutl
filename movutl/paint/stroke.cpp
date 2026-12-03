@@ -6,20 +6,62 @@
 
 namespace mu {
 
-Selection Selection::rect(int w, int h, int x0, int y0, int x1, int y1) {
-  Selection s;
-  s.w = w;
-  s.h = h;
-  s.m.assign((size_t)w * h, 0);
-  for(int y = std::max(0, y0); y < std::min(h, y1); y++)
-    for(int x = std::max(0, x0); x < std::min(w, x1); x++) s.m[(size_t)y * w + x] = 255;
-  return s;
-}
-
 Stroke::Stroke(TiledImage* target, const BrushSettings& s) : target_(target), settings_(s), rng_(s.seed ? s.seed : 1) {
   tip_ = s.tip;
+  if(!tip_ && !s.tip_file.empty())
+    if(auto img = brush_asset(s.tip_file)) tip_ = std::make_shared<ImageTip>(std::move(img));
   if(!tip_ && !s.tip_name.empty()) tip_ = TipRegistry::Get().create(s.tip_name, s.params);
-  if(!tip_) tip_ = std::make_shared<CircleTip>(s.hardness);
+  static constexpr float kAaWidth[] = {0.0f, 0.5f, 1.0f, 2.0f};
+  if(!tip_) tip_ = std::make_shared<CircleTip>(s.hardness, kAaWidth[std::clamp(s.antialias, 0, 3)]);
+  if(!settings_.texture.img && !s.texture_file.empty()) settings_.texture.img = brush_asset(s.texture_file);
+}
+
+void Stroke::feed(const PenSample& p) {
+  if(settings_.taper_out <= 0) return add(p);
+  // ponytail: 抜きは末尾を遅らせて描く。遅れを見せたくなければ、描いた末尾を戻して描き直す方式にする
+  float total = 0;
+  if(!held_.empty()) total = held_.back().second + std::hypot(p.x - held_.back().first.x, p.y - held_.back().first.y);
+  held_.emplace_back(p, total);
+  while(total - held_.front().second >= settings_.taper_out) { // 最後の1点は残る(差が0)
+    add(held_.front().first);
+    held_.pop_front();
+  }
+}
+
+void Stroke::finish() {
+  if(!held_.empty()) length_ = held_.back().second;
+  for(const auto& h : held_) add(h.first);
+  held_.clear();
+  end();
+}
+
+float Stroke::taper_at(float dist) const {
+  float k = 1.0f;
+  if(settings_.taper_in > 0) k = std::min(k, dist / settings_.taper_in);
+  if(settings_.taper_out > 0 && length_ >= 0) k = std::min(k, (length_ - dist) / settings_.taper_out);
+  return std::clamp(k, 0.0f, 1.0f);
+}
+
+void Stroke::put_blended(int x, int y, const Vec4b& c, float a) {
+  if(a <= 0.0f) return;
+  constexpr int T    = TiledImage::kTile;
+  const uint64_t key = TiledImage::key(x / T, y / T);
+  if(!last_under_ || key != last_key_) { // 同じタイルが続く間はハッシュを引かない(要素のアドレスは変わらない)
+    last_under_ = &under_[last_key_ = key];
+    if(last_under_->empty()) last_under_->resize((size_t)T * T);
+  }
+  Under& u = (*last_under_)[(size_t)(y % T) * T + x % T];
+  Vec4b& d = target_->at(x, y);
+  if(u.alpha < 0) u = {d, 0.0f};
+  u.alpha += std::min(a, 1.0f) * (1.0f - u.alpha); // 通常の重ね塗りと同じ濃さの積み方
+  // 下地が不透明なほど合成式の結果を使い、透明なら元の色のまま(レイヤーの合成モードと同じ)
+  const float da = u.before[3] / 255.0f;
+  Vec4b s        = c;
+  with_blend(settings_.blend, [&](auto B) {
+    for(int i = 0; i < 3; i++) s[i] = (unsigned char)(c[i] + (blend_channel<decltype(B)::value>(u.before[i], c[i]) - c[i]) * da + 0.5f);
+  });
+  d = u.before;
+  blend_over_straight(d, s, u.alpha);
 }
 
 float Stroke::rnd01() {
@@ -31,11 +73,12 @@ float Stroke::rnd01() {
 
 StampInfo Stroke::stamp_info(const PenSample& s, float dir_angle, float flow_mul) {
   const float pr = std::clamp(s.pressure, 0.0f, 1.0f);
-  float size_mul = settings_.pressure_size ? std::max(pr, 0.05f) : 1.0f;
+  float size_mul = settings_.pressure_size ? std::max(eval_brush_curve(settings_.size_curve, pr), 0.05f) : 1.0f;
   if(settings_.size_jitter > 0) size_mul *= 1.0f - settings_.size_jitter * rnd01();
   StampInfo i;
-  i.radius   = 0.5f * settings_.size * size_mul;
-  i.flow     = settings_.opacity * (settings_.pressure_opacity ? pr : 1.0f) * flow_mul;
+  i.radius = 0.5f * settings_.size * size_mul;
+  if(taper_ < 1.0f) i.radius = std::max(i.radius * taper_, std::min(i.radius, 0.75f)); // 先端も1px程度は残す(点を打っただけでも見える)
+  i.flow     = settings_.opacity * (settings_.pressure_opacity ? eval_brush_curve(settings_.opacity_curve, pr) : 1.0f) * flow_mul * settings_.flow;
   i.pressure = pr;
   i.angle    = settings_.angle + (settings_.angle_follow ? dir_angle : 0.0f);
   i.x        = s.x;
@@ -59,6 +102,8 @@ bool Stroke::make_stamp(const StampInfo& i, Stamp& out) {
   out.h  = y1 - y0 + 1;
   out.coverage.assign((size_t)out.w * out.h, 0.0f);
   tip_->render({i.radius, i.angle, i.x - x0, i.y - y0}, out.w, out.h, out.coverage.data());
+  if(settings_.antialias <= 0)
+    for(float& c : out.coverage) c = c >= 0.5f ? 1.0f : 0.0f;
   const bool tex = settings_.texture.img != nullptr;
   if(tex || clip_) {
     for(int j = 0; j < out.h; j++) {

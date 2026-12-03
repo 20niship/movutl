@@ -85,6 +85,9 @@ TEST_CASE("FFmpeg Video Reader: シークと決定性") {
   CHECK(same_image(&f3a, &f3b));
   REQUIRE(read_frame(&mov, 7, &f7b));
   CHECK(same_image(&f7a, &f7b));
+  /// 末尾フレーム(ファイル終端後もデコーダ内に残るフレームを取り出せること)
+  Image last;
+  for(int f = 10; f < (int)mov.get_info().nframes; f++) REQUIRE(read_frame(&mov, f, &last));
   /// 先頭への逆シーク
   REQUIRE(read_frame(&mov, 0, &f0b));
   CHECK(same_image(&f0a, &f0b));

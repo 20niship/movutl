@@ -40,16 +40,14 @@ float AudioPlayer::master_gain() { return g_master_gain.load(std::memory_order_r
 
 AudioPlayer::AudioPlayer() {}
 
-AudioPlayer::~AudioPlayer() {
-  stop();
-  if(device_) delete(ma_device*)device_;
-}
+AudioPlayer::~AudioPlayer() { set_composition(nullptr); }
 
 void AudioPlayer::set_composition(Composition* comp) {
   bool was_running = running_;
   stop();
   comp_ = comp;
   if(device_) {
+    ma_device_uninit((ma_device*)device_); // 解放前に呼ばないとデバイスのスレッドが解放済みメモリを触る
     delete(ma_device*)device_;
     device_ = nullptr;
   }

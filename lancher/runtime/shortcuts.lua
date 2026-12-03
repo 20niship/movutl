@@ -1,11 +1,11 @@
 movutl.register_command("save_project_cmd", "保存", "プロジェクトを保存する", "ctrl+s", {
   on_start = function(self)
     if movutl.has_project_path() then
-      movutl.save_project()
+      if not movutl.save_project() then return "failed" end
     else
       local path = movutl.select_save_file_dialog("プロジェクトを保存", "project.json", {"json"})
       if path == "" then return "failed" end
-      movutl.save_project_as(path)
+      if not movutl.save_project_as(path) then return "failed" end
     end
   end,
 })
@@ -14,7 +14,7 @@ movutl.register_command("save_project_as_cmd", "名前を付けて保存", "プ�
   on_start = function(self)
     local path = movutl.select_save_file_dialog("名前を付けて保存", "project.json", {"json"})
     if path == "" then return "failed" end
-    movutl.save_project_as(path)
+    if not movutl.save_project_as(path) then return "failed" end
   end,
 })
 

@@ -12,6 +12,7 @@
 #include <movutl/asset/framebuffer.hpp>
 #include <movutl/asset/group.hpp>
 #include <movutl/asset/image.hpp>
+#include <movutl/asset/paint.hpp>
 #include <movutl/asset/scene_change.hpp>
 #ifdef MOVUTL_DAW
 #include <movutl/asset/midi.hpp>
@@ -24,6 +25,7 @@
 #include <movutl/core/filesystem.hpp>
 #include <movutl/core/logger.hpp>
 #include <movutl/core/status_log.hpp>
+#include <movutl/gui/workspace_presets.hpp>
 #include <movutl/plugin/input.hpp>
 #include <movutl/plugin/plugin.hpp>
 
@@ -244,9 +246,19 @@ bool add_new_track(const char* name, EntityType type, int start, int end) {
       main_comp->insert_entity(s);
       break;
     }
+    case EntityType_Paint: {
+      auto p                 = PaintEntt::Create(name);
+      Composition* main_comp = Composition::GetActiveComp();
+      MU_ASSERT(main_comp);
+      p->fstart_ = start;
+      p->fend_   = std::max(end, start + 1);
+      // クリップと同じ長さのタイムラインにする(24fps)
+      p->new_document((int)main_comp->size[0], (int)main_comp->size[1], (int)std::lround((p->fend_ - p->fstart_ + 1) * 24.0 / main_comp->framerate));
+      main_comp->insert_entity(p);
+      break;
+    }
     case EntityType_Scene: {
-      auto e                 = cutil::make_ref<CompoRefEntt>();
-      e->name                = name;
+      auto e                 = Entity::CreateEntity(name, EntityType_Scene);
       Composition* main_comp = Composition::GetActiveComp();
       MU_ASSERT(main_comp);
       e->fstart_ = start;
@@ -255,8 +267,7 @@ bool add_new_track(const char* name, EntityType type, int start, int end) {
       break;
     }
     case EntityType_SceneAudio: {
-      auto e                 = cutil::make_ref<CompoAudioEntt>();
-      e->name                = name;
+      auto e                 = Entity::CreateEntity(name, EntityType_SceneAudio);
       Composition* main_comp = Composition::GetActiveComp();
       MU_ASSERT(main_comp);
       e->fstart_ = start;
@@ -295,11 +306,12 @@ Ref<Entity> import_media_file(const char* path) {
 bool open_file(const char* path) {
   MU_ASSERT(path != nullptr);
   auto ext = fs_extension(path);
-  if(auto* cmd = find_command_by_extension(ext)) return run_command(cmd->id.c_str(), path);
   std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+  // 動画編集ではPSDを画像素材として読み込む(ペイント画面ではレイヤーを保って開く)
+  const bool psd_as_media = ext == "psd" && !detail::is_paint_workspace();
+  if(auto* cmd = find_command_by_extension(ext); cmd && !psd_as_media) return run_command(cmd->id.c_str(), path);
   if(ext == "json") {
-    open_project(path);
-    return true;
+    return open_project(path);
   }
   const bool ok = import_media_file(path) != nullptr;
   if(ok) {
