@@ -5,9 +5,11 @@ extern "C" {
 #include "lualib.h"
 }
 #include <LuaIntf/LuaIntf.h>
+#include <movutl/asset/compo_ref.hpp>
 #include <movutl/asset/composition.hpp>
 #include <movutl/asset/entity.hpp>
 #include <movutl/asset/image.hpp>
+#include <movutl/asset/movie.hpp>
 #include <movutl/asset/shape.hpp>
 #include <movutl/asset/text.hpp>
 #include <movutl/binding/lua_command.hpp>
@@ -119,6 +121,8 @@ Entity* lua_to_entity(const LuaIntf::LuaRef& r) {
   if(auto* e = lua_try_entity_as<ShapeEntt>(r)) return e;
   if(auto* e = lua_try_entity_as<Image>(r)) return e;
   if(auto* e = lua_try_entity_as<TextEntt>(r)) return e;
+  if(auto* e = lua_try_entity_as<Movie>(r)) return e;
+  if(auto* e = lua_try_entity_as<CompoRefEntt>(r)) return e;
   return nullptr;
 }
 
