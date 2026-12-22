@@ -1,4 +1,5 @@
 #include <doctest/doctest.h>
+#include <movutl/app/app_impl.hpp>
 #include <movutl/asset/composition.hpp>
 #include <movutl/asset/image.hpp>
 #include <movutl/asset/shape.hpp>
@@ -91,4 +92,28 @@ TEST_CASE("ShapeEntt: getSaveProps/fromSavePropsの往復でEntity::CreateEntity
   CHECK(restored_shape->color_ == shp->color_);
   CHECK(restored->fstart_ == 3);
   CHECK(restored->fend_ == 33);
+}
+
+TEST_CASE("ShapeEntt::render フィルタは描画を繰り返しても累積しない") {
+  if(detail::AppMain::Get()->filters.empty()) detail::register_default_filters();
+  detail::activate_all_plugins();
+  FilterPluginTable* invert = nullptr;
+  for(auto& f : detail::AppMain::Get()->filters)
+    if(std::string(f.name.c_str()) == "反転") invert = &f;
+  REQUIRE(invert != nullptr);
+  auto comp   = make_test_comp(100, 80);
+  auto first  = make_target(100, 80);
+  auto second = make_target(100, 80);
+  auto shp    = ShapeEntt::Create("rect", ShapeType_Rect);
+  shp->size_  = Vec2(30, 20);
+  shp->color_ = Vec4b(255, 0, 0, 255);
+  FilterParam fp;
+  fp.plg_ = invert; // 2回かかると元の色に戻る
+  fp.props.add_props(invert->defaults);
+  shp->filters_.push_back(fp);
+  CHECK(shp->render(comp.get(), first.get(), 0));
+  CHECK(shp->render(comp.get(), second.get(), 0));
+
+  CHECK(first->rgba(50, 40) != Vec4b(255, 0, 0, 255));
+  CHECK(second->rgba(50, 40) == first->rgba(50, 40));
 }

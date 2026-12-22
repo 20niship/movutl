@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <movutl/asset/project.hpp>
 #include <movutl/asset/text.hpp>
 #include <movutl/core/filesystem.hpp>
@@ -26,8 +27,18 @@ bool TextEntt::render(Composition* cmp, Image* target, int frame) {
   if(text.empty()) return true;
   re_render_image();
   if(!img_ || img_->empty() || !cmp || !target) return false;
-  render_filters(cmp, img_.get(), frame);
-  composite(*img_, target, align_origin_offset());
+  const Image* src = img_.get();
+  if(!filters_.empty()) {
+    // img_は再利用するキャッシュなので、フィルタはコピーに適用する(直接かけると毎フレーム累積する)
+    if(!filtered_) filtered_ = cutil::make_ref<Image>();
+    filtered_->resize(img_->width, img_->height);
+    filtered_->has_alpha = img_->has_alpha;
+    filtered_->fmt       = img_->fmt;
+    std::memcpy(filtered_->data(), img_->data(), img_->size_in_bytes());
+    render_filters(cmp, filtered_.get(), frame);
+    src = filtered_.get();
+  }
+  composite(*src, target, align_origin_offset());
   return true;
 }
 

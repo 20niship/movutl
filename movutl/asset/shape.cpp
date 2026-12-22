@@ -1,3 +1,4 @@
+#include <cstring>
 #include <movutl/asset/project.hpp>
 #include <movutl/core/opencv_compat.hpp>
 //
@@ -94,7 +95,7 @@ void ShapeEntt::re_render_image() {
   }
 
   // 枠線がキャンバス外にはみ出さないようborder_width分だけ余白を確保する
-  int pad = std::max(0, border_width_);
+  int pad = std::max(0, border_width_) + 2; // +2: アンチエイリアスされた縁が画像の端で欠けないための余白
   for(auto& p : pts) {
     p.x += pad;
     p.y += pad;
@@ -115,20 +116,31 @@ void ShapeEntt::re_render_image() {
     cv::ellipse(mat, center, axes, 0, 0, 360, col, cv::FILLED, cv::LINE_AA);
     if(border_width_ > 0) cv::ellipse(mat, center, axes, 0, 0, 360, border_col, border_width_, cv::LINE_AA);
   } else {
+    constexpr int kShift = 4; // 頂点を1/16ピクセル精度で描く
     std::vector<cv::Point> pts_i;
     pts_i.reserve(pts.size());
-    for(auto& p : pts) pts_i.push_back(cv::Point((int)std::round(p.x), (int)std::round(p.y)));
+    for(auto& p : pts) pts_i.push_back(cv::Point((int)std::round((p.x - 0.5f) * 16), (int)std::round((p.y - 0.5f) * 16)));
     std::vector<std::vector<cv::Point>> polys{pts_i};
-    cv::fillPoly(mat, polys, col, cv::LINE_AA);
-    if(border_width_ > 0) cv::polylines(mat, polys, true, border_col, border_width_, cv::LINE_AA);
+    cv::fillPoly(mat, polys, col, cv::LINE_AA, kShift);
+    if(border_width_ > 0) cv::polylines(mat, polys, true, border_col, border_width_, cv::LINE_AA, kShift);
   }
 }
 
 bool ShapeEntt::render(Composition* cmp, Image* target, int frame) {
   re_render_image();
   if(!img_ || img_->empty() || !cmp || !target) return false;
-  render_filters(cmp, img_.get(), frame);
-  composite(*img_, target, origin_offset_);
+  const Image* src = img_.get();
+  if(!filters_.empty()) {
+    // img_は再利用するキャッシュなので、フィルタはコピーに適用する(直接かけると毎フレーム累積する)
+    if(!filtered_) filtered_ = cutil::make_ref<Image>();
+    filtered_->resize(img_->width, img_->height);
+    filtered_->has_alpha = img_->has_alpha;
+    filtered_->fmt       = img_->fmt;
+    std::memcpy(filtered_->data(), img_->data(), img_->size_in_bytes());
+    render_filters(cmp, filtered_.get(), frame);
+    src = filtered_.get();
+  }
+  composite(*src, target, origin_offset_);
   return true;
 }
 

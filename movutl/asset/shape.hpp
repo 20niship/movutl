@@ -19,6 +19,7 @@ private:
   Vec2 origin_offset_; // 画像中心から見たpos_の原点のずれ。プリセット図形は0(画像中心が原点)、custom_pathはパス座標の(0,0)が原点
 
   void re_render_image();
+  Ref<Image> filtered_; // フィルタ適用結果のスクラッチ(img_はキャッシュなので書き換えない)
 
 public:
   ShapeEntt()  = default;
