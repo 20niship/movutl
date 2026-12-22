@@ -19,7 +19,17 @@ bool fn_proc_blur(void* fp, FilterInData* fpip, const cutil::Prop& p) {
 
   cv::Mat mat;
   fpip->img->to_cv_img(&mat);
-  cv::GaussianBlur(mat, mat, cv::Size(ksize, ksize), range / 2.0);
+  if(cutil::get_or<bool>(p, "expand", false)) {
+    // 四辺に透明の余白を足して外側へもにじませる。透明部の色が混ざって縁が黒ずまないよう、乗算済みアルファでぼかす
+    const int pad = (int)range;
+    cv::Mat src, pre;
+    cv::copyMakeBorder(mat, src, pad, pad, pad, pad, cv::BORDER_CONSTANT, cv::Scalar(0, 0, 0, 0));
+    cv::cvtColor(src, pre, cv::COLOR_RGBA2mRGBA);
+    cv::GaussianBlur(pre, pre, cv::Size(ksize, ksize), range / 2.0);
+    cv::cvtColor(pre, mat, cv::COLOR_mRGBA2RGBA);
+  } else {
+    cv::GaussianBlur(mat, mat, cv::Size(ksize, ksize), range / 2.0);
+  }
   fpip->img->set_cv_img(&mat);
   return true;
 }
@@ -34,6 +44,9 @@ bool fn_init_blur(void* fp, ABIContext* editp, cutil::PropInfo* props, cutil::Pr
   props->fields.back().max_value  = 200.0f;
   props->fields.back().drag_speed = 1.0f;
   defaults->set<float>("range", 5.0f);
+  props->fields.push_back(cutil::PropInfo::Field("expand", 0, cutil::prop_info_of<bool>()));
+  props->fields.back().set_label("領域を広げる");
+  defaults->set<bool>("expand", false);
   return true;
 }
 FilterPluginTable f_blur = {

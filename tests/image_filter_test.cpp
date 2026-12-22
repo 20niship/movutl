@@ -193,3 +193,19 @@ TEST_CASE("放射ぼかし: range<=0なら画素は変わらない") {
   CHECK(img[0][0] == 10);
   CHECK(img[1][0] == 200);
 }
+
+TEST_CASE("ぼかし: 領域を広げると外側へもにじみ、色は黒ずまない") {
+  Image img(5, 5);
+  for(int i = 0; i < 25; i++) img[i] = Vec4b(255, 255, 255, 255);
+  auto fin = make_fin(&img);
+  cutil::Prop p;
+  p.set<float>("range", 3.0f);
+  p.set<bool>("expand", true);
+  CHECK(mu::detail::f_blur.fn_proc(nullptr, &fin, p));
+  CHECK(img.width == 11);
+  CHECK(img.height == 11);
+  const Vec4b edge = img[5 * 11 + 1]; // 元の画像の外側
+  CHECK(edge[3] > 0);
+  CHECK(edge[3] < 255);
+  CHECK(edge[0] > 240);
+}
