@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <movutl/core/opencv_compat.hpp>
 #include <movutl/core/profiler.hpp>
 #include <movutl/plugin/default/image_blur_filter.hpp>
@@ -7,6 +8,24 @@
 namespace mu::detail {
 
 // ---------------- ぼかし(ガウシアン) ----------------
+namespace {
+// 大きいぼかしは縮小してからかけて戻す。見た目はほぼ同じで、カーネルが小さい分だけ速い
+void gaussian_blur_fast(cv::Mat& mat, float range) {
+  const int step = std::clamp((int)(range / 12.0f), 1, 8);
+  if(step == 1 || mat.cols < step * 4 || mat.rows < step * 4) {
+    const int ksize = ((int)range) * 2 + 1;
+    cv::GaussianBlur(mat, mat, cv::Size(ksize, ksize), range / 2.0);
+    return;
+  }
+  const cv::Size full = mat.size();
+  cv::Mat small;
+  cv::resize(mat, small, cv::Size(mat.cols / step, mat.rows / step), 0, 0, cv::INTER_AREA);
+  const float r = range / step;
+  cv::GaussianBlur(small, small, cv::Size(((int)r) * 2 + 1, ((int)r) * 2 + 1), r / 2.0);
+  cv::resize(small, mat, full, 0, 0, cv::INTER_LINEAR);
+}
+} // namespace
+
 bool fn_proc_blur(void* fp, FilterInData* fpip, const cutil::Prop& p) {
   MU_UNUSED(fp);
   MU_ASSERT(fpip != nullptr);
@@ -15,7 +34,6 @@ bool fn_proc_blur(void* fp, FilterInData* fpip, const cutil::Prop& p) {
 
   float range = cutil::get_or<float>(p, "range", 5.0f);
   if(range <= 0.0f) return true;
-  int ksize = ((int)range) * 2 + 1;
 
   cv::Mat mat;
   fpip->img->to_cv_img(&mat);
@@ -25,10 +43,10 @@ bool fn_proc_blur(void* fp, FilterInData* fpip, const cutil::Prop& p) {
     cv::Mat src, pre;
     cv::copyMakeBorder(mat, src, pad, pad, pad, pad, cv::BORDER_CONSTANT, cv::Scalar(0, 0, 0, 0));
     cv::cvtColor(src, pre, cv::COLOR_RGBA2mRGBA);
-    cv::GaussianBlur(pre, pre, cv::Size(ksize, ksize), range / 2.0);
+    gaussian_blur_fast(pre, range);
     cv::cvtColor(pre, mat, cv::COLOR_mRGBA2RGBA);
   } else {
-    cv::GaussianBlur(mat, mat, cv::Size(ksize, ksize), range / 2.0);
+    gaussian_blur_fast(mat, range);
   }
   fpip->img->set_cv_img(&mat);
   return true;

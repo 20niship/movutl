@@ -84,7 +84,7 @@ void TimelineWindow::Update() {
   // プロジェクト読み込みやLuaなどタブ以外でアクティブが変わったときは、タブの選択側を追従させる
   static uint32_t shown_guid   = 0;
   const bool changed_elsewhere = cp && cp->guid != shown_guid;
-  if(ImGui::BeginTabBar("## MOVUTL TIMELINE TABS", ImGuiTabBarFlags_AutoSelectNewTabs)) {
+  if(ImGui::BeginTabBar("## MOVUTL TIMELINE TABS", ImGuiTabBarFlags_AutoSelectNewTabs | ImGuiTabBarFlags_FittingPolicyScroll | ImGuiTabBarFlags_TabListPopupButton)) {
     for(int i = 0; i < pj->compos_.size(); ++i) {
       const std::string str             = ICON_FA_FILE + std::string(" ") + pj->compos_[i]->name.c_str() + "##compo_tab_" + std::to_string(i);
       bool tab_open                     = true;
