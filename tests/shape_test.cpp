@@ -131,3 +131,14 @@ TEST_CASE("ShapeEntt: アンチエイリアスされた縁の色が黒ずまな�
     if((*out)[i][0] < 253) dark++;
   CHECK(dark == 0);
 }
+
+TEST_CASE("ShapeEntt: custom_pathは'|'で複数の輪郭を持てて重なりは抜ける") {
+  auto comp        = make_test_comp(100, 100);
+  auto out         = make_target(100, 100);
+  auto shp         = ShapeEntt::Create("donut", ShapeType_Custom);
+  shp->custom_path = "-30,-30;30,-30;30,30;-30,30|-10,-10;10,-10;10,10;-10,10";
+  shp->color_      = Vec4b(255, 0, 0, 255);
+  CHECK(shp->render(comp.get(), out.get(), 0));
+  CHECK(out->rgba(50 + 20, 50) == Vec4b(255, 0, 0, 255)); // 外側の輪
+  CHECK(out->rgba(50, 50) != Vec4b(255, 0, 0, 255));      // 中央の穴
+}

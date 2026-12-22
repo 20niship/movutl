@@ -32,23 +32,29 @@ std::vector<cv::Point2f> polygon_points(int32_t type, float w, float h) {
   }
 }
 
-// "x,y;x,y;..." 形式のテキストを点列にパースする
-std::vector<cv::Point2f> parse_custom_path(const std::string& s) {
-  std::vector<cv::Point2f> pts;
-  std::stringstream ss(s);
-  std::string seg;
-  while(std::getline(ss, seg, ';')) {
-    auto comma = seg.find(',');
-    if(comma == std::string::npos) continue;
-    try {
-      float x = std::stof(seg.substr(0, comma));
-      float y = std::stof(seg.substr(comma + 1));
-      pts.push_back({x, y});
-    } catch(...) {
-      continue;
+// "x,y;x,y;...|x,y;..." 形式のテキストを輪郭の列にパースする。'|'で輪郭を分け、3点未満の輪郭は捨てる
+std::vector<std::vector<cv::Point2f>> parse_custom_path(const std::string& s) {
+  std::vector<std::vector<cv::Point2f>> contours;
+  std::stringstream all(s);
+  std::string part;
+  while(std::getline(all, part, '|')) {
+    std::vector<cv::Point2f> pts;
+    std::stringstream ss(part);
+    std::string seg;
+    while(std::getline(ss, seg, ';')) {
+      auto comma = seg.find(',');
+      if(comma == std::string::npos) continue;
+      try {
+        float x = std::stof(seg.substr(0, comma));
+        float y = std::stof(seg.substr(comma + 1));
+        pts.push_back({x, y});
+      } catch(...) {
+        continue;
+      }
     }
+    if(pts.size() >= 3) contours.push_back(std::move(pts));
   }
-  return pts;
+  return contours;
 }
 
 } // namespace
@@ -63,42 +69,48 @@ void ShapeEntt::re_render_image() {
   last_border_color_ = border_color_;
   last_border_width_ = border_width_;
 
-  std::vector<cv::Point2f> pts;
+  std::vector<std::vector<cv::Point2f>> contours;
   Vec2 top_left(0, 0); // 画像左上に対応するパス座標(customのみ非0)
   float canvas_w, canvas_h;
 
   if(shape_type_ == ShapeType_Custom) {
-    pts = parse_custom_path(custom_path);
-    if(pts.size() < 3) {
+    contours = parse_custom_path(custom_path);
+    if(contours.empty()) {
       img_.reset();
       return;
     }
     float minx = std::numeric_limits<float>::max(), maxx = std::numeric_limits<float>::lowest();
     float miny = std::numeric_limits<float>::max(), maxy = std::numeric_limits<float>::lowest();
-    for(auto& p : pts) {
-      minx = std::min(minx, p.x);
-      maxx = std::max(maxx, p.x);
-      miny = std::min(miny, p.y);
-      maxy = std::max(maxy, p.y);
+    for(auto& pts : contours) {
+      for(auto& p : pts) {
+        minx = std::min(minx, p.x);
+        maxx = std::max(maxx, p.x);
+        miny = std::min(miny, p.y);
+        maxy = std::max(maxy, p.y);
+      }
     }
     top_left = Vec2(minx, miny);
     canvas_w = std::max(1.0f, maxx - minx);
     canvas_h = std::max(1.0f, maxy - miny);
-    for(auto& p : pts) {
-      p.x -= minx;
-      p.y -= miny;
+    for(auto& pts : contours) {
+      for(auto& p : pts) {
+        p.x -= minx;
+        p.y -= miny;
+      }
     }
   } else {
     canvas_w = std::max(1.0f, size_[0]);
     canvas_h = std::max(1.0f, size_[1]);
-    if(shape_type_ != ShapeType_Circle) pts = polygon_points(shape_type_, canvas_w, canvas_h);
+    if(shape_type_ != ShapeType_Circle) contours.push_back(polygon_points(shape_type_, canvas_w, canvas_h));
   }
 
   // 枠線がキャンバス外にはみ出さないようborder_width分だけ余白を確保する
   int pad = std::max(0, border_width_) + 2; // +2: アンチエイリアスされた縁が画像の端で欠けないための余白
-  for(auto& p : pts) {
-    p.x += pad;
-    p.y += pad;
+  for(auto& pts : contours) {
+    for(auto& p : pts) {
+      p.x += pad;
+      p.y += pad;
+    }
   }
 
   if(!img_) img_ = cutil::make_ref<Image>();
@@ -119,11 +131,13 @@ void ShapeEntt::re_render_image() {
     if(border_width_ > 0) cv::ellipse(mat, center, axes, 0, 0, 360, border_col, border_width_, cv::LINE_AA);
   } else {
     constexpr int kShift = 4; // 頂点を1/16ピクセル精度で描く
-    std::vector<cv::Point> pts_i;
-    pts_i.reserve(pts.size());
-    for(auto& p : pts) pts_i.push_back(cv::Point((int)std::round((p.x - 0.5f) * 16), (int)std::round((p.y - 0.5f) * 16)));
-    std::vector<std::vector<cv::Point>> polys{pts_i};
-    cv::fillPoly(mat, polys, col, cv::LINE_AA, kShift);
+    std::vector<std::vector<cv::Point>> polys;
+    for(auto& pts : contours) {
+      auto& poly = polys.emplace_back();
+      poly.reserve(pts.size());
+      for(auto& p : pts) poly.push_back(cv::Point((int)std::round((p.x - 0.5f) * 16), (int)std::round((p.y - 0.5f) * 16)));
+    }
+    cv::fillPoly(mat, polys, col, cv::LINE_AA, kShift); // 輪郭が重なった部分は抜ける(偶奇規則)
     if(border_width_ > 0) cv::polylines(mat, polys, true, border_col, border_width_, cv::LINE_AA, kShift);
   }
 }

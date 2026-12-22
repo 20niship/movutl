@@ -28,7 +28,7 @@ public:
   Vec2 size_          = Vec2(200, 200);            // MPROPERTY(name="サイズ")
   Vec4b color_        = Vec4b(255, 255, 255, 255); // MPROPERTY(name="色")
   int32_t shape_type_ = ShapeType_Rect;            // MPROPERTY(name="種類(0:三角 1:四角 2:六角 3:円 4:カスタム)")
-  std::string custom_path;                         // MPROPERTY(name="カスタムパス(座標を x1 y1;x2 y2;... で列挙)")
+  std::string custom_path;                         // MPROPERTY(name="カスタムパス(x,y;x,y;... / 輪郭は|で区切る。重なりは抜ける)")
   Vec4b border_color_   = Vec4b(0, 0, 0, 255);     // MPROPERTY(name="枠線の色")
   int32_t border_width_ = 0;                       // MPROPERTY(name="枠線の太さ(0で非表示)")
 

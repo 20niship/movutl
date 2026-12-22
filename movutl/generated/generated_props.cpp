@@ -350,7 +350,7 @@ const cutil::PropInfo* ShapeEntt::getPropsInfo() const {
     p.fields.push_back(cutil::PropInfo::Field("shape_type_", offsetof(ShapeEntt, shape_type_), cutil::prop_info_of<int32_t>()));
     p.fields.back().set_label("種類(0:三角 1:四角 2:六角 3:円 4:カスタム)");
     p.fields.push_back(cutil::PropInfo::Field("custom_path", offsetof(ShapeEntt, custom_path), cutil::prop_info_of<std::string>()));
-    p.fields.back().set_label("カスタムパス(座標を x1 y1;x2 y2;... で列挙)");
+    p.fields.back().set_label("カスタムパス(x");
     p.fields.push_back(cutil::PropInfo::Field("border_color_", offsetof(ShapeEntt, border_color_), cutil::prop_info_of<Vec4b>()));
     p.fields.back().set_label("枠線の色");
     p.fields.push_back(cutil::PropInfo::Field("border_width_", offsetof(ShapeEntt, border_width_), cutil::prop_info_of<int32_t>()));
