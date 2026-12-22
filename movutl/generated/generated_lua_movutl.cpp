@@ -545,6 +545,7 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addFunction("clear_selected_entts", static_cast<void (*)()>(&clear_selected_entts))
     .addFunction("cv_waitkey", static_cast<void (*)(int)>(&cv_waitkey))
     .addFunction("duplicate_asset", static_cast<Ref<Entity> (*)(const Ref<Entity>&)>(&duplicate_asset))
+    .addFunction("export_composition_video", static_cast<bool (*)(const char*)>(&export_composition_video))
     .addFunction("export_current_frame_png", static_cast<bool (*)(const char*)>(&export_current_frame_png))
     .addFunction("export_screen_png", static_cast<bool (*)(const char*)>(&export_screen_png))
     .addFunction("get_compatible_plugin", static_cast<InputPluginTable* (*)(const char*, EntityType)>(&get_compatible_plugin))

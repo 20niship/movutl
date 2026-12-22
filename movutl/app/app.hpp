@@ -68,6 +68,8 @@ bool set_shape_filter_param(const Ref<ShapeEntt>& entt, const char* filter_name,
 bool set_image_filter_param(const Ref<Image>& entt, const char* filter_name, const char* param_name, float value);
 // アクティブCompositionの現在フレームをレンダリングしPNGへ書き出す(headlessスクリプト用)
 bool export_current_frame_png(const char* path);
+// アクティブCompositionの表示範囲を、拡張子に対応する出力プラグインで1ファイルの動画に書き出す(映像のみ。headlessスクリプト用)
+bool export_composition_video(const char* path);
 // GLFWウィンドウの現在の画面(ImGui UI込み)をキャプチャしPNGへ書き出す(GUIの動作確認用)
 bool export_screen_png(const char* path);
 // アクティブCompositionのEntityをレイヤー順(上のレイヤーから、レイヤー内は並び順)に数えたindex番目(0始まり)だけを選択する(GUIの動作確認スクリプト用)。存在しなければfalse

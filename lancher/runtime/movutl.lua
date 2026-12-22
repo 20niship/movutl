@@ -933,6 +933,10 @@ function movutl.duplicate_asset( src, )end
 
 ---@param path string
 ---@return boolean
+function movutl.export_composition_video( path, )end
+
+---@param path string
+---@return boolean
 function movutl.export_current_frame_png( path, )end
 
 ---@param path string

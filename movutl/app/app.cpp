@@ -14,6 +14,7 @@
 #include <movutl/gui/gui.hpp>
 #include <movutl/gui/paint/editor_state.hpp>
 #include <movutl/gui/workspace_presets.hpp>
+#include <movutl/render2d/renderer.hpp>
 
 namespace mu {
 
@@ -242,6 +243,35 @@ bool export_current_frame_png(const char* path) {
   if(!cmp) return false;
   auto img = cmp->render_current_frame_main_thread();
   return save_image_png(img, path, cmp->framerate);
+}
+
+bool export_composition_video(const char* path) {
+  MU_ASSERT(path != nullptr);
+  auto cmp = Composition::GetActiveComp();
+  if(!cmp) return false;
+  std::string ext = fs_extension(path);
+  std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+  OutputPluginTable* plg = nullptr;
+  for(auto& p : detail::AppMain::Get()->output_plugins) {
+    if(!p.is_sequence && p.ext_supports(ext.c_str())) {
+      plg = &p;
+      break;
+    }
+  }
+  if(!plg || (plg->fn_init && !plg->fn_init(&plg->props, &plg->defaults))) {
+    LOG_F(ERROR, "export_composition_video: 対応する出力プラグインがありません: %s", path);
+    return false;
+  }
+  void* handle = plg->fn_open(path, (int)cmp->size[0], (int)cmp->size[1], cmp->framerate, 0, 0, plg->defaults);
+  if(!handle) return false;
+  CPURenderer renderer;
+  Ref<Image> img;
+  bool ok = true;
+  for(int f = cmp->fstart; ok && f <= cmp->fend; f++) {
+    cmp->frame.store(f);
+    ok = renderer.render_frame(cmp, f, img) && plg->fn_write_frame(handle, img.get(), f - cmp->fstart);
+  }
+  return plg->fn_close(handle) && ok;
 }
 
 // GLFWウィンドウの現在の画面(UI込み)をキャプチャしてPNGへ書き出す(GUIの動作確認用)
