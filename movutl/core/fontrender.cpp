@@ -71,19 +71,28 @@ FontRenderManager::FontFace::~FontFace() {
 
 namespace {
 // グリフを(必要なら太字・斜体を合成して)ラスタライズする。成功でtrue
-bool load_glyph(FT_Face face, char32_t ch, const TextStyle& st) {
-  if(FT_Load_Char(face, ch, FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP)) return false;
+bool load_glyph(FT_Face face, char32_t ch, const TextStyle& st, int subpixel = 0) {
+  if(FT_Load_Char(face, ch, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP)) return false;
   FT_GlyphSlot slot = face->glyph;
   if(slot->format == FT_GLYPH_FORMAT_OUTLINE) {
     if(st.bold) FT_Outline_Embolden(&slot->outline, std::max(1, st.size / 24) * 64);
     if(st.italic) FT_GlyphSlot_Oblique(slot);
+    if(subpixel) FT_Outline_Translate(&slot->outline, subpixel, 0);
   }
   return FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL) == 0;
 }
 
+// 文字送り(1/64ピクセル)。直前にload_glyphしたグリフの値を使う
 int glyph_advance(FT_Face face, char32_t ch, const TextStyle& st) {
-  if(st.monospace) return ch < 0x80 ? st.size / 2 : st.size;
-  return (int)(face->glyph->advance.x >> 6) + (st.bold ? std::max(1, st.size / 24) : 0);
+  if(st.monospace) return (ch < 0x80 ? st.size / 2 : st.size) * 64;
+  return (int)face->glyph->advance.x + (st.bold ? std::max(1, st.size / 24) * 64 : 0);
+}
+
+int kerning(FT_Face face, char32_t prev, char32_t ch, const TextStyle& st) {
+  if(!prev || st.monospace || !FT_HAS_KERNING(face)) return 0;
+  FT_Vector k{0, 0};
+  FT_Get_Kerning(face, FT_Get_Char_Index(face, prev), FT_Get_Char_Index(face, ch), FT_KERNING_UNFITTED, &k);
+  return (int)k.x;
 }
 
 // グリフの縁が重なる箇所はアルファが大きい方を残す(小さい方で上書きしない)
@@ -122,12 +131,14 @@ void FontRenderManager::FontFace::render_text(const char* text, const TextStyle&
   std::vector<int> widths;
   int max_w = 1;
   for(auto& ln : lines) {
-    int w = 0;
+    int w64       = 0;
+    char32_t prev = 0;
     for(char32_t ch : ln) {
       if(!load_glyph(face, ch, st)) continue;
-      w += glyph_advance(face, ch, st) + st.spacing_x;
+      w64 += kerning(face, prev, ch, st) + glyph_advance(face, ch, st) + st.spacing_x * 64;
+      prev = ch;
     }
-    w = std::max(0, w - (ln.empty() ? 0 : st.spacing_x));
+    const int w = std::max(0, ((w64 + 63) >> 6) - (ln.empty() ? 0 : st.spacing_x));
     widths.push_back(w);
     max_w = std::max(max_w, w);
   }
@@ -142,13 +153,17 @@ void FontRenderManager::FontFace::render_text(const char* text, const TextStyle&
   for(size_t i = 0; i < lines.size(); i++) {
     int x              = st.line_align == 1 ? (max_w - widths[i]) / 2 : st.line_align == 2 ? max_w - widths[i] : 0;
     const int baseline = (int)i * (line_h + st.spacing_y) + ascender;
+    int pen            = x * 64;
+    char32_t prev      = 0;
     for(char32_t ch : lines[i]) {
-      if(!load_glyph(face, ch, st)) continue;
+      pen += kerning(face, prev, ch, st);
+      if(!load_glyph(face, ch, st, pen & 63)) continue;
+      prev          = ch;
       const int adv = glyph_advance(face, ch, st);
       // 等間隔のときはグリフをセルの中央に置く
-      const int cell_off = st.monospace ? std::max(0, (adv - (int)(face->glyph->advance.x >> 6)) / 2) : 0;
-      draw_bitmap(img, face->glyph, x + cell_off + face->glyph->bitmap_left, baseline - face->glyph->bitmap_top, color);
-      x += adv + st.spacing_x;
+      const int cell_off = st.monospace ? std::max(0, ((adv - (int)face->glyph->advance.x) >> 6) / 2) : 0;
+      draw_bitmap(img, face->glyph, (pen >> 6) + cell_off + face->glyph->bitmap_left, baseline - face->glyph->bitmap_top, color);
+      pen += adv + st.spacing_x * 64;
     }
   }
 }
