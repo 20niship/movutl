@@ -1,7 +1,10 @@
 cmake_minimum_required(VERSION 3.10...3.30)
 project(movutl C CXX)
 
-# set(CMAKE_BUILD_TYPE Release)
+# ビルド種別が未指定でも最適化する(-O0だとプレビューがリアルタイムにならない)。assertはNDEBUG未定義のまま残る
+if(NOT CMAKE_BUILD_TYPE AND NOT MSVC)
+  add_compile_options(-O2)
+endif()
 
 option(BUILD_DOC "Build documentation" OFF)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.cmake)
