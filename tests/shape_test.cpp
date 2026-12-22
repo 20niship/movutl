@@ -117,3 +117,17 @@ TEST_CASE("ShapeEntt::render フィルタは描画を繰り返しても累積し
   CHECK(first->rgba(50, 40) != Vec4b(255, 0, 0, 255));
   CHECK(second->rgba(50, 40) == first->rgba(50, 40));
 }
+
+TEST_CASE("ShapeEntt: アンチエイリアスされた縁の色が黒ずまない") {
+  auto comp   = make_test_comp(64, 64);
+  auto shp    = ShapeEntt::Create("c", ShapeType_Circle);
+  shp->size_  = Vec2(31, 31);
+  shp->color_ = Vec4b(255, 255, 255, 255);
+  auto out    = cutil::make_ref<Image>(64, 64);
+  out->fill_rgba(Vec4b(255, 255, 255, 255));
+  CHECK(shp->render(comp.get(), out.get(), 0));
+  int dark = 0;
+  for(size_t i = 0; i < out->size(); i++)
+    if((*out)[i][0] < 253) dark++;
+  CHECK(dark == 0);
+}

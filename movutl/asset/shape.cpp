@@ -105,7 +105,9 @@ void ShapeEntt::re_render_image() {
   img_->resize((int)std::ceil(canvas_w) + pad * 2, (int)std::ceil(canvas_h) + pad * 2);
   origin_offset_  = shape_type_ == ShapeType_Custom ? Vec2(-(top_left[0] - pad + img_->width / 2.0f), -(top_left[1] - pad + img_->height / 2.0f)) : Vec2(0, 0);
   img_->has_alpha = true;
-  img_->fill(0);
+  // アンチエイリアスは下地と全チャンネルを混ぜるので、下地を縁の色の透明にしないと輪郭が黒ずむ
+  const Vec4b edge = border_width_ > 0 && border_color_[3] > 0 ? border_color_ : color_;
+  img_->fill_rgba(Vec4b(edge[0], edge[1], edge[2], 0));
 
   cv::Mat mat((int)img_->height, (int)img_->width, CV_8UC4, img_->data());
   cv::Scalar col(color_[0], color_[1], color_[2], color_[3]);
