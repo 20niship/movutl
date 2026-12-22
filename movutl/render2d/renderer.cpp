@@ -158,6 +158,8 @@ bool CPURenderer::render_frame(Composition* comp, int frame, Ref<Image>& out, bo
       e->render(comp, &mask, frame);
       mask_layer = layer_i;
     }
+    // 先読み描画で未来の値が残るとギズモやインスペクタがずれるので、ロックを持つうちに表示中のフレームの値へ戻す
+    if(const int shown = comp->frame.load(); shown != frame) e->apply_animated_props(shown);
   }
   {
     MOVUTL_ZONE_SCOPED_N("CPURenderer::dirty");
