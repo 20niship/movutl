@@ -224,6 +224,7 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addVariable("flag", &Composition::flag)                           // Flag
     .addVariable("framerate", &Composition::framerate)                 // float
     .addVariable("bg_color", &Composition::bg_color)                   // int32_t
+    .addVariable("smooth", &Composition::smooth)                       // bool
     .addVariable("fstart", &Composition::fstart)                       // int32_t
     .addVariable("fend", &Composition::fend)                           // int32_t
     .addVariable("audio_sample_rate", &Composition::audio_sample_rate) // int32_t

@@ -12,6 +12,9 @@ namespace mu {
 
 // 画像をdstへ置く時の変換。座標はdst中心原点・Y下向き、角度は度(時計回りが正)。
 // (x,y)は基点(anchor: 画像中心からのオフセット,px)が置かれる位置。回転・拡大は基点まわりに行う。
+// trueの間、このスレッドの合成(Image::place)はバイリニア補間になる。rendererがCompositionの設定を反映する
+inline thread_local bool g_smooth_sampling = false;
+
 struct Placement {
   double x = 0, y = 0;
   double anchor_x = 0, anchor_y = 0;

@@ -228,6 +228,7 @@ function movutl.CompoRefEntt:getType( ) end
 ---@field flag Flag
 ---@field framerate number
 ---@field bg_color number
+---@field smooth boolean
 ---@field fstart number
 ---@field fend number
 ---@field audio_sample_rate number
@@ -239,6 +240,7 @@ movutl.Composition.guid = 0
 movutl.Composition.flag = ( Flag ) 0
 movutl.Composition.framerate = 30.0 f
 movutl.Composition.bg_color = ( int32_t ) 0xFF000000
+movutl.Composition.smooth = false
 movutl.Composition.fstart = 0
 movutl.Composition.fend = 200
 movutl.Composition.audio_sample_rate = 48000

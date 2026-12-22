@@ -137,20 +137,55 @@ bool Image::transform_to(Image* dst, double cx, double cy, double sx, double sy,
   const double du = cos_a / sx, dv = -sin_a / sy;
   const int src_w = (int)this->width, src_h = (int)this->height;
   const int am256 = alpha_to_256(alpha_mul);
-  with_blend(blend, [&](auto B) {
-    for(int y = bbox_y0; y < bbox_y1; ++y) {
-      const double dx0 = bbox_x0 - cx, dy = y - cy;
-      double u       = src_cx + (dx0 * cos_a + dy * sin_a) / sx;
-      double v       = src_cy + (-dx0 * sin_a + dy * cos_a) / sy;
-      Vec4b* dst_row = &dst->data_[(size_t)y * dst->width];
-      for(int x = bbox_x0; x < bbox_x1; ++x, u += du, v += dv) {
-        const int src_x_int = (int)std::floor(u);
-        if(src_x_int < 0 || src_x_int >= src_w) continue;
-        const int src_y_int = (int)std::floor(v);
-        if(src_y_int < 0 || src_y_int >= src_h) continue;
-        blend_pixel_t<decltype(B)::value>(dst_row[x], data_[(size_t)src_y_int * width + src_x_int], am256);
+  if(!g_smooth_sampling) {
+    with_blend(blend, [&](auto B) {
+      for(int y = bbox_y0; y < bbox_y1; ++y) {
+        const double dx0 = bbox_x0 - cx, dy = y - cy;
+        double u       = src_cx + (dx0 * cos_a + dy * sin_a) / sx;
+        double v       = src_cy + (-dx0 * sin_a + dy * cos_a) / sy;
+        Vec4b* dst_row = &dst->data_[(size_t)y * dst->width];
+        for(int x = bbox_x0; x < bbox_x1; ++x, u += du, v += dv) {
+          const int src_x_int = (int)std::floor(u);
+          if(src_x_int < 0 || src_x_int >= src_w) continue;
+          const int src_y_int = (int)std::floor(v);
+          if(src_y_int < 0 || src_y_int >= src_h) continue;
+          blend_pixel_t<decltype(B)::value>(dst_row[x], data_[(size_t)src_y_int * width + src_x_int], am256);
+        }
       }
-    }
+    });
+    return true;
+  }
+
+  // なめらか補間: 画素中心でバイリニア補間し、画像の外は透明とみなす(輪郭のアンチエイリアスと小数ピクセル移動のため)
+  with_blend(blend, [&](auto B) {
+    cv::parallel_for_(cv::Range(bbox_y0, std::max(bbox_y0, bbox_y1)), [&](const cv::Range& range) {
+      for(int y = range.start; y < range.end; ++y) {
+        const double dx0 = bbox_x0 + 0.5 - cx, dy = y + 0.5 - cy;
+        double u       = src_cx + (dx0 * cos_a + dy * sin_a) / sx - 0.5;
+        double v       = src_cy + (-dx0 * sin_a + dy * cos_a) / sy - 0.5;
+        Vec4b* dst_row = &dst->data_[(size_t)y * dst->width];
+        for(int x = bbox_x0; x < bbox_x1; ++x, u += du, v += dv) {
+          if(u <= -1.0 || v <= -1.0 || u >= src_w || v >= src_h) continue;
+          const int x0 = (int)std::floor(u), y0 = (int)std::floor(v);
+          const int fx = (int)((u - x0) * 256.0), fy = (int)((v - y0) * 256.0);
+          const int weight[4] = {(256 - fx) * (256 - fy), fx * (256 - fy), (256 - fx) * fy, fx * fy};
+          uint32_t sum_a = 0, sum[3] = {0, 0, 0};
+          for(int k = 0; k < 4; k++) {
+            const int tx = x0 + (k & 1), ty = y0 + (k >> 1);
+            if(tx < 0 || ty < 0 || tx >= src_w || ty >= src_h || weight[k] == 0) continue;
+            const Vec4b& t    = data_[(size_t)ty * width + tx];
+            const uint32_t wa = (uint32_t)((weight[k] * (int)t[3]) >> 8); // 乗算済みアルファで平均する
+            sum_a += wa;
+            for(int ch = 0; ch < 3; ch++) sum[ch] += wa * t[ch];
+          }
+          if(sum_a < 128) continue;
+          Vec4b px;
+          for(int ch = 0; ch < 3; ch++) px[ch] = (unsigned char)((sum[ch] + sum_a / 2) / sum_a);
+          px[3] = (unsigned char)std::min<uint32_t>(255, (sum_a + 128) >> 8);
+          blend_pixel_t<decltype(B)::value>(dst_row[x], px, am256);
+        }
+      }
+    });
   });
   return true;
 }
@@ -173,8 +208,11 @@ bool Image::place(Image* dst, const Placement& pl) const {
   if(pl.rot_x == 0.0 && pl.rot_y == 0.0) {
     const double cx = ox - (px * c - py * sn);
     const double cy = oy - (px * sn + py * c);
-    // 拡大・回転なしなら画素を補間せず、ピクセル境界に揃えた単純コピーにする
-    if(sx == 1.0 && sy == 1.0 && pl.rot_z == 0.0) return copyto(dst, Vec2d((int64_t)std::floor(cx - width / 2.0), (int64_t)std::floor(cy - height / 2.0)), pl.alpha, pl.blend);
+    // 拡大・回転なしなら画素を補間せず、ピクセル境界に揃えた単純コピーにする。
+    // なめらか補間では小数位置の移動がカクつかないよう、位置が整数のときだけコピーする
+    const double left = cx - width / 2.0, top = cy - height / 2.0;
+    const bool on_grid = !g_smooth_sampling || (std::abs(left - std::round(left)) < 1e-3 && std::abs(top - std::round(top)) < 1e-3);
+    if(sx == 1.0 && sy == 1.0 && pl.rot_z == 0.0 && on_grid) return copyto(dst, Vec2d((int64_t)std::floor(cx - width / 2.0), (int64_t)std::floor(cy - height / 2.0)), pl.alpha, pl.blend);
     return transform_to(dst, cx, cy, sx, sy, pl.rot_z, pl.alpha, pl.blend);
   }
 

@@ -14,6 +14,13 @@ bool CPURenderer::render_frame(Composition* comp, int frame, Ref<Image>& out, bo
   MOVUTL_ZONE_SCOPED_N("CPURenderer::render_frame");
   MU_ASSERT(comp != nullptr);
 
+  // 入れ子のCompositionから戻るときに元の設定へ復元する
+  struct SmoothScope {
+    const bool prev = g_smooth_sampling;
+    ~SmoothScope() { g_smooth_sampling = prev; }
+  } smooth_scope;
+  g_smooth_sampling = comp->smooth;
+
   if(!out) {
     out = cutil::make_ref<Image>(comp->size[0], comp->size[1]);
   } else if(out->width != comp->size[0] || out->height != comp->size[1]) {
