@@ -81,12 +81,16 @@ void TimelineWindow::Update() {
   uint32_t close_guid        = 0;
   static int rename_idx      = -1;
   static char rename_buf[64] = {0};
+  // プロジェクト読み込みやLuaなどタブ以外でアクティブが変わったときは、タブの選択側を追従させる
+  static uint32_t shown_guid   = 0;
+  const bool changed_elsewhere = cp && cp->guid != shown_guid;
   if(ImGui::BeginTabBar("## MOVUTL TIMELINE TABS", ImGuiTabBarFlags_AutoSelectNewTabs)) {
     for(int i = 0; i < pj->compos_.size(); ++i) {
-      const std::string str = ICON_FA_FILE + std::string(" ") + pj->compos_[i]->name.c_str() + "##compo_tab_" + std::to_string(i);
-      bool tab_open         = true;
-      if(ImGui::BeginTabItem(str.c_str(), pj->compos_.size() > 1 ? &tab_open : nullptr)) { // タブの×で閉じる(最後の1つは閉じられない)
-        Project::SetActiveCompo(i);
+      const std::string str             = ICON_FA_FILE + std::string(" ") + pj->compos_[i]->name.c_str() + "##compo_tab_" + std::to_string(i);
+      bool tab_open                     = true;
+      const ImGuiTabItemFlags tab_flags = changed_elsewhere && pj->compos_[i].get() == cp ? ImGuiTabItemFlags_SetSelected : 0;
+      if(ImGui::BeginTabItem(str.c_str(), pj->compos_.size() > 1 ? &tab_open : nullptr, tab_flags)) { // タブの×で閉じる(最後の1つは閉じられない)
+        if(!changed_elsewhere) Project::SetActiveCompo(i);
         cp = Project::GetActiveCompo();
         ImGui::EndTabItem();
       }
@@ -108,6 +112,7 @@ void TimelineWindow::Update() {
     }
     ImGui::EndTabBar();
   }
+  if(auto* active = Project::GetActiveCompo()) shown_guid = active->guid;
   // タブ名のインライン変更ポップアップ
   if(rename_idx >= 0 && rename_idx < (int)pj->compos_.size()) {
     ImGui::OpenPopup("tl_rename_comp");
