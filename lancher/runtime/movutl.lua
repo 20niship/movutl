@@ -877,6 +877,14 @@ function movutl.add_new_image_track( name, path, start, end, )end
 ---@param name string
 ---@param start number
 ---@param end number
+---@param comp_guid number
+---@param layer number
+---@return Ref<CompoRefEntt>
+function movutl.add_new_scene_track( name, start, end, comp_guid, layer, )end
+
+---@param name string
+---@param start number
+---@param end number
 ---@param type ShapeType
 ---@return Ref<ShapeEntt>
 function movutl.add_new_shape_track( name, start, end, type, )end

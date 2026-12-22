@@ -1,4 +1,5 @@
 #pragma once
+#include <movutl/asset/compo_ref.hpp>
 #include <movutl/asset/entity.hpp>
 #include <movutl/asset/image.hpp>
 #include <movutl/asset/shape.hpp>
@@ -47,6 +48,8 @@ bool add_new_audio_track(const char* name, const char* path, int start, int laye
 Ref<ShapeEntt> add_new_shape_track(const char* name, int start, int end, ShapeType type);
 Ref<TextEntt> add_new_text_track(const char* name, int start, int end);
 Ref<Image> add_new_image_track(const char* name, const char* path, int start, int end);
+// 別のコンポジション(プリコンポ)を1クリップとしてアクティブなコンポジションへ置く
+Ref<CompoRefEntt> add_new_scene_track(const char* name, int start, int end, int comp_guid, int layer);
 Ref<Entity> add_new_custom_object_track(const std::string& script_name, int start, int end);
 
 // 動画/音声/画像を内容から自動判別してEntityを追加する(open_media_fileと違いProject::New()は呼ばない)

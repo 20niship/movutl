@@ -534,6 +534,7 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addFunction("add_new_audio_track", static_cast<bool (*)(const char*, const char*, int, int)>(&add_new_audio_track))
     .addFunction("add_new_custom_object_track", static_cast<Ref<Entity> (*)(const std::string&, int, int)>(&add_new_custom_object_track))
     .addFunction("add_new_image_track", static_cast<Ref<Image> (*)(const char*, const char*, int, int)>(&add_new_image_track))
+    .addFunction("add_new_scene_track", static_cast<Ref<CompoRefEntt> (*)(const char*, int, int, int, int)>(&add_new_scene_track))
     .addFunction("add_new_shape_track", static_cast<Ref<ShapeEntt> (*)(const char*, int, int, ShapeType)>(&add_new_shape_track))
     .addFunction("add_new_text_track", static_cast<Ref<TextEntt> (*)(const char*, int, int)>(&add_new_text_track))
     .addFunction("add_new_track", static_cast<bool (*)(const char*, EntityType, int, int)>(&add_new_track))
