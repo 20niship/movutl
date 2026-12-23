@@ -36,6 +36,7 @@ void init(mu::ABIContext* abi) {
   anim::register_keyframe(abi);
   anim::register_blink(abi);
   anim::register_entrance(abi);
+  anim::register_text(abi);
 }
 } // namespace
 
