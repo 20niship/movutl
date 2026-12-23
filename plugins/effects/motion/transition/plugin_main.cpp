@@ -9,6 +9,8 @@ void init(mu::ABIContext* abi) {
   tr::register_wipes();
   tr::register_patterns();
   tr::register_optics();
+  tr::register_move();
+  tr::register_warps();
 }
 
 } // namespace
