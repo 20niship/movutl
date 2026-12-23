@@ -6,6 +6,7 @@ void init(mu::ABIContext* abi) {
   fx::category() = "スタイライズ";
   st::register_paint(abi);
   st::register_print(abi);
+  st::register_mosaic(abi);
 }
 } // namespace
 
