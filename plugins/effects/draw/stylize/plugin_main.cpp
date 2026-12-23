@@ -10,6 +10,7 @@ void init(mu::ABIContext* abi) {
   st::register_shadow(abi);
   st::register_light(abi);
   st::register_film(abi);
+  st::register_glitch(abi);
 }
 } // namespace
 
