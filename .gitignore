@@ -75,3 +75,6 @@ build*/
 
 *.ini
 *.json
+
+# ローカルだけに置くサンプル
+examples/motion_reel

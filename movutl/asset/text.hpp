@@ -34,6 +34,7 @@ private:
   int32_t pad_ = 0;      // img_の四辺に足した装飾用の余白(px)。揃えの基準は余白を除いた文字ブロック
 
   void re_render_image();
+  Ref<Image> filtered_; // フィルタ適用結果のスクラッチ(img_はキャッシュなので書き換えない)
 
 public:
   TextEntt() = default;

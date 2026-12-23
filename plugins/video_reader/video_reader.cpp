@@ -338,7 +338,7 @@ static int fn_read_video(InputHandle ih, int frame_no, void* buf) {
 
   const double target_sec = (double)frame_no * h->fps.den / (double)h->fps.num;
   const double frame_dur  = (double)h->fps.den / (double)h->fps.num;
-  constexpr double EPS    = 0.000001;
+  const double EPS        = frame_dur * 0.5; // webm/mkvの時刻はミリ秒に丸められ、目標よりわずかに後ろになる
   /// 目標の1フレーム以内に入っていない(=読み飛ばす)フレームはRGBA変換を省く
   /// 目標の直近kRing枚は変換してリングへ入れる(順不同に来る隣接フレームの要求をシーク無しで返すため)
   auto convert_if_near = [&](AVFrame* f, double t) {

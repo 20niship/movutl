@@ -10,6 +10,7 @@ extern "C" {
 #include <movutl/app/app_impl.hpp>
 #include <movutl/binding/binding.hpp>
 #include <movutl/binding/imgui_custom_values.hpp>
+#include <movutl/binding/lua_command.hpp>
 #include <movutl/core/logger.hpp>
 #include <movutl/plugin/plugin.hpp>
 
@@ -32,6 +33,7 @@ int main(int argc, char** argv) {
   luaL_openlibs(L);
   detail::generated_lua_binding_movutl(L);
   detail::binding_custom_vectors(L);
+  detail::bind_lua_command_api(L);
   if(luaL_dofile(L, argv[1])) {
     fprintf(stderr, "lua error: %s\n", lua_tostring(L, -1));
     return 1;

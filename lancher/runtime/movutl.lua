@@ -228,6 +228,7 @@ function movutl.CompoRefEntt:getType( ) end
 ---@field flag Flag
 ---@field framerate number
 ---@field bg_color number
+---@field smooth boolean
 ---@field fstart number
 ---@field fend number
 ---@field audio_sample_rate number
@@ -239,6 +240,7 @@ movutl.Composition.guid = 0
 movutl.Composition.flag = ( Flag ) 0
 movutl.Composition.framerate = 30.0 f
 movutl.Composition.bg_color = ( int32_t ) 0xFF000000
+movutl.Composition.smooth = false
 movutl.Composition.fstart = 0
 movutl.Composition.fend = 200
 movutl.Composition.audio_sample_rate = 48000
@@ -875,6 +877,14 @@ function movutl.add_new_image_track( name, path, start, end, )end
 ---@param name string
 ---@param start number
 ---@param end number
+---@param comp_guid number
+---@param layer number
+---@return Ref<CompoRefEntt>
+function movutl.add_new_scene_track( name, start, end, comp_guid, layer, )end
+
+---@param name string
+---@param start number
+---@param end number
 ---@param type ShapeType
 ---@return Ref<ShapeEntt>
 function movutl.add_new_shape_track( name, start, end, type, )end
@@ -920,6 +930,10 @@ function movutl.cv_waitkey( time, )end
 ---@param src Ref<Entity> 
 ---@return Ref<Entity>
 function movutl.duplicate_asset( src, )end
+
+---@param path string
+---@return boolean
+function movutl.export_composition_video( path, )end
 
 ---@param path string
 ---@return boolean

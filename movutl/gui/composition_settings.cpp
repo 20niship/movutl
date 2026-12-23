@@ -27,6 +27,7 @@ void CompositionSettingsWindow::Update() {
       ImGui::DragFloat("フレームレート", &cmp.framerate, 0.1f, 1.0f, 1000.0f);
       ImGui::DragInt("開始フレーム", &cmp.fstart);
       ImGui::DragInt("終了フレーム", &cmp.fend);
+      if(ImGui::Checkbox("なめらか補間", &cmp.smooth)) cmp.invalidate_cache_all();
 
       ImGui::Separator();
       if(ImGui::Button("このコンポジションを削除")) delete_requested = true;

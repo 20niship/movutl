@@ -87,6 +87,28 @@ Ref<TextEntt> add_new_text_track(const char* name, int start, int end) {
   return txt;
 }
 
+Ref<CompoRefEntt> add_new_scene_track(const char* name, int start, int end, int comp_guid, int layer) {
+  MU_ASSERT(name != nullptr);
+  MU_ASSERT(start >= 0);
+  MU_ASSERT(end >= start);
+  Composition* main_comp = Composition::GetActiveComp();
+  MU_ASSERT(main_comp);
+  const auto& comps = Project::Get()->compos_;
+  const bool found  = std::any_of(comps.begin(), comps.end(), [&](const auto& c) { return (int)c->guid == comp_guid; });
+  if(!found || (int)main_comp->guid == comp_guid) {
+    LOG_F(ERROR, "add_new_scene_track: 参照先コンポジションが不正です");
+    return nullptr;
+  }
+  auto e              = cutil::make_ref<CompoRefEntt>();
+  e->name             = name;
+  e->target_comp_guid = (uint32_t)comp_guid;
+  e->fstart_          = start;
+  e->fend_            = std::max(end, start + 1);
+  Project::AddEntity(e);
+  main_comp->insert_entity(e, layer);
+  return e;
+}
+
 Ref<Entity> add_new_custom_object_track(const std::string& script_name, int start, int end) {
   auto e = CustomObjectEntt::Create(script_name.c_str(), script_name); // nameとscript_nameは同じでよい(ユーザーは後でEntity::nameを改名できる)
   if(!e) return nullptr;

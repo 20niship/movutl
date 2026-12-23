@@ -52,6 +52,8 @@ public:
   float framerate  = 30.0f;
   int32_t bg_color = (int32_t)0xFF000000; // フレーム画像の背景色(ImU32/RGBA)、デフォルトは黒不透明
 
+  bool smooth = false; // なめらか補間(拡大/回転/小数位置をバイリニアで合成し、輪郭をなめらかにする)
+
   int32_t fstart = 0;   // 表示開始フレーム
   int32_t fend   = 200; // 表示終了フレーム
   // 現在の表示フレーム。ワーカースレッドとGUIスレッドの双方から高頻度に読み書きされるためmtx無しで安全にアクセスできるようatomicにしている

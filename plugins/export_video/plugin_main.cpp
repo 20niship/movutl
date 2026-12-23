@@ -75,6 +75,8 @@ static bool fn_exit() { return true; }
 // エンコード済みパケットを吐き出し切るまでreceive_packetを回す(映像/音声どちらのエンコーダにも使う汎用版)
 static void drain_packets(VideoExportHandle* h, AVCodecContext* enc_ctx, AVStream* stream, AVPacket* pkt) {
   while(avcodec_receive_packet(enc_ctx, pkt) == 0) {
+    // 長さが未設定だとmp4の最後の1枚が表示されず、fpsもずれる(time_baseは1フレーム分)
+    if(enc_ctx->codec_type == AVMEDIA_TYPE_VIDEO && pkt->duration == 0) pkt->duration = 1;
     av_packet_rescale_ts(pkt, enc_ctx->time_base, stream->time_base);
     pkt->stream_index = stream->index;
     av_interleaved_write_frame(h->fmt_ctx, pkt);

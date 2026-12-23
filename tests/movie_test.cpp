@@ -208,3 +208,13 @@ TEST_CASE("PERF: 動画の逐次再生でrender_current_frame_main_threadが極�
   double avg_ms = duration<double, std::milli>(high_resolution_clock::now() - t0).count() / N;
   CHECK_MESSAGE(avg_ms < 50.0, "render_current_frame_main_thread avg=" << avg_ms << "ms (逐次再生が壊れて毎フレームEOFまでデコードしている可能性)");
 }
+
+TEST_CASE("FFmpeg Video Reader: 時刻がミリ秒に丸められるmkvでも全フレーム読める") {
+  Movie mov;
+  REQUIRE(mov.load_file(gen_test_video("mvtest_ms.mkv", "testsrc=duration=1:size=160x120:rate=30").c_str()));
+  Image img;
+  for(int f = 0; f < 29; f++) {
+    INFO("frame=" << f);
+    CHECK(read_frame(&mov, f, &img));
+  }
+}

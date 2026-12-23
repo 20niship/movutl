@@ -76,9 +76,11 @@ bool fn_proc_film_grain(void* fp, FilterInData* fpip, const cutil::Prop& p) {
   const size_t n = fpip->img->size();
 #pragma omp parallel for schedule(static)
   for(long i = 0; i < (long)n; i++) {
-    std::mt19937 rng((unsigned)((i * 2654435761u) ^ (unsigned)(frame * 7919 + 12345)));
-    std::uniform_real_distribution<float> dist(-strength, strength);
-    float noise = dist(rng);
+    // 画素位置とフレームから決まるハッシュ乱数(mt19937は画素ごとに初期化すると重すぎる)
+    uint32_t h = (uint32_t)i * 2654435761u ^ (uint32_t)(frame * 7919 + 12345);
+    h          = (h ^ (h >> 16)) * 0x7feb352du;
+    h ^= h >> 15;
+    const float noise = ((h & 0xFFFF) / 32767.5f - 1.0f) * strength;
     for(int c = 0; c < 3; c++) px[i][c] = (uint8_t)std::clamp(px[i][c] + noise, 0.0f, 255.0f);
   }
   return true;

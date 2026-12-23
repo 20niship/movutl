@@ -224,6 +224,7 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addVariable("flag", &Composition::flag)                           // Flag
     .addVariable("framerate", &Composition::framerate)                 // float
     .addVariable("bg_color", &Composition::bg_color)                   // int32_t
+    .addVariable("smooth", &Composition::smooth)                       // bool
     .addVariable("fstart", &Composition::fstart)                       // int32_t
     .addVariable("fend", &Composition::fend)                           // int32_t
     .addVariable("audio_sample_rate", &Composition::audio_sample_rate) // int32_t
@@ -533,6 +534,7 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addFunction("add_new_audio_track", static_cast<bool (*)(const char*, const char*, int, int)>(&add_new_audio_track))
     .addFunction("add_new_custom_object_track", static_cast<Ref<Entity> (*)(const std::string&, int, int)>(&add_new_custom_object_track))
     .addFunction("add_new_image_track", static_cast<Ref<Image> (*)(const char*, const char*, int, int)>(&add_new_image_track))
+    .addFunction("add_new_scene_track", static_cast<Ref<CompoRefEntt> (*)(const char*, int, int, int, int)>(&add_new_scene_track))
     .addFunction("add_new_shape_track", static_cast<Ref<ShapeEntt> (*)(const char*, int, int, ShapeType)>(&add_new_shape_track))
     .addFunction("add_new_text_track", static_cast<Ref<TextEntt> (*)(const char*, int, int)>(&add_new_text_track))
     .addFunction("add_new_track", static_cast<bool (*)(const char*, EntityType, int, int)>(&add_new_track))
@@ -543,6 +545,7 @@ void generated_lua_binding_movutl(lua_State* L) {
     .addFunction("clear_selected_entts", static_cast<void (*)()>(&clear_selected_entts))
     .addFunction("cv_waitkey", static_cast<void (*)(int)>(&cv_waitkey))
     .addFunction("duplicate_asset", static_cast<Ref<Entity> (*)(const Ref<Entity>&)>(&duplicate_asset))
+    .addFunction("export_composition_video", static_cast<bool (*)(const char*)>(&export_composition_video))
     .addFunction("export_current_frame_png", static_cast<bool (*)(const char*)>(&export_current_frame_png))
     .addFunction("export_screen_png", static_cast<bool (*)(const char*)>(&export_screen_png))
     .addFunction("get_compatible_plugin", static_cast<InputPluginTable* (*)(const char*, EntityType)>(&get_compatible_plugin))
