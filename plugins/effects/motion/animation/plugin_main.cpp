@@ -34,6 +34,8 @@ void init(mu::ABIContext* abi) {
   fx::category() = "アニメーション";
   anim::register_motion(abi);
   anim::register_keyframe(abi);
+  anim::register_blink(abi);
+  anim::register_entrance(abi);
 }
 } // namespace
 
