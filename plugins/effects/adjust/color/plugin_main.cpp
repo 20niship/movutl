@@ -9,6 +9,8 @@ void init(mu::ABIContext* abi) {
   register_balance(abi);
   register_channel(abi);
   register_hue(abi);
+  register_mapping(abi);
+  register_auto(abi);
 }
 
 } // namespace
