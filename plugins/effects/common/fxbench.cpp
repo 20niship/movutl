@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
     const std::string file = fs::path(argv[1]).stem().string() + "_" + std::to_string(id) + ".jpg";
     cv::imwrite((fs::path(argv[2]) / file).string(), pair, {cv::IMWRITE_JPEG_QUALITY, 82});
 
-    out.push_back({{"name", name}, {"info", std::string(f.info.c_str())}, {"ms", ms[ms.size() / 2]}, {"changed", changed}, {"image", file}, {"out_w", img.width}, {"out_h", img.height}, {"params", (int)f.props.fields.size()}});
+    out.push_back({{"name", name}, {"category", f.category}, {"info", std::string(f.info.c_str())}, {"ms", ms[ms.size() / 2]}, {"changed", changed}, {"image", file}, {"out_w", img.width}, {"out_h", img.height}, {"params", (int)f.props.fields.size()}});
     printf("OK   %-40s %7.2f ms  changed %5.1f%%  %s\n", name.c_str(), ms[ms.size() / 2], changed, file.c_str());
   }
   std::ofstream((fs::path(argv[2]) / (fs::path(argv[1]).stem().string() + ".json")).string()) << out.dump(1);

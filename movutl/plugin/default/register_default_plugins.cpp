@@ -18,7 +18,7 @@
 namespace mu::detail {
 
 void register_default_plugins() {
-  // video_reader は plugins/video_reader/*.mso として外部プラグイン経由で登録される
+  // video_reader は video_reader.mso(plugins/io/) として外部プラグイン経由で登録される
 }
 
 void register_default_filters() {

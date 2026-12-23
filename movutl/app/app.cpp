@@ -191,6 +191,7 @@ bool add_filter_impl(Entity* e, const char* filter_name) {
     fp.props.add_props(plg.defaults);
     fp.enabled = true;
     e->filters_.push_back(fp);
+    if(auto* comp = e->get_comp()) comp->invalidate_cache_range(e->fstart_, e->fend_);
     return true;
   }
   LOG_F(ERROR, "add_filter_to_entity: filter not found: %s", filter_name);

@@ -1,5 +1,5 @@
 // プラグインの書き方の見本(色を付ける、時間で揺れる)
-#include "../fx_common/fx_kit.hpp"
+#include <fx_kit.hpp>
 
 namespace {
 
@@ -18,7 +18,10 @@ bool proc_tint(void*, mu::FilterInData* f, const cutil::Prop& p) {
   return true;
 }
 
-void init(mu::ABIContext* abi) { fx::add(abi, 0x10000, "見本:色かぶせ", "明るさを保ったまま指定色にする", {fx::num("amount", "適用量", 100, 0, 100), fx::color("color", "色", 255, 160, 0)}, &proc_tint); }
+void init(mu::ABIContext* abi) {
+  fx::category() = "見本";
+  fx::add(abi, 0x10000, "見本:色かぶせ", "明るさを保ったまま指定色にする", {fx::num("amount", "適用量", 100, 0, 100), fx::color("color", "色", 255, 160, 0)}, &proc_tint);
+}
 
 } // namespace
 

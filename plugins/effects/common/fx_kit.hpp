@@ -1,4 +1,4 @@
-// エフェクトプラグイン(plugins/fx_*)の共通部品。1プラグイン=1つの.msoに複数のフィルタを入れる
+// エフェクトプラグイン(plugins/effects/)の共通部品。1プラグイン=1つの.msoに複数のフィルタを入れる
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -23,19 +23,32 @@ using mu::Image;
 using mu::Vec4b;
 using ProcFn = bool (*)(void* fp, FilterInData* fpip, const Prop& p);
 
-// パラメータ1個の定義。num()=数値、color()=色(RGBA)
+// パラメータ1個の定義。num()=数値、color()=色(RGBA)、check()=ON/OFF、choice()=選択肢("A|B|C"、値は0始まりの番号)
+enum class Kind { Num, Color, Check, Choice };
 struct Param {
   const char* name;
   const char* label;
-  bool is_color;
+  Kind kind;
   float def, min, max, speed;
-  Vec4b color;
+  mu::Vec4b color;
+  const char* items;
 };
-inline Param num(const char* name, const char* label, float def, float min, float max, float speed = 1.0f) { return {name, label, false, def, min, max, speed, Vec4b(0, 0, 0, 0)}; }
-inline Param color(const char* name, const char* label, uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) { return {name, label, true, 0, 0, 0, 1, Vec4b(r, g, b, a)}; }
+inline Param num(const char* name, const char* label, float def, float min, float max, float speed = 1.0f) { return {name, label, Kind::Num, def, min, max, speed, mu::Vec4b(0, 0, 0, 0), ""}; }
+inline Param color(const char* name, const char* label, uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) { return {name, label, Kind::Color, 0, 0, 0, 1, mu::Vec4b(r, g, b, a), ""}; }
+inline Param check(const char* name, const char* label, bool def) { return {name, label, Kind::Check, def ? 1.0f : 0.0f, 0, 1, 1, mu::Vec4b(0, 0, 0, 0), ""}; }
+inline Param choice(const char* name, const char* label, int def, const char* items) { return {name, label, Kind::Choice, (float)def, 0, (float)std::count(items, items + std::strlen(items), '|'), 1, mu::Vec4b(0, 0, 0, 0), items}; }
 
 inline float get(const Prop& p, const char* name, float def) { return cutil::get_or<float>(p, name, def); }
 inline Vec4b get_color(const Prop& p, const char* name, Vec4b def) { return cutil::get_or<Vec4b>(p, name, def); }
+
+inline bool get_check(const Prop& p, const char* name, bool def) { return cutil::get_or<bool>(p, name, def); }
+inline int get_choice(const Prop& p, const char* name, int def) { return cutil::get_or<int32_t>(p, name, def); }
+
+// このプラグインのフィルタの分類名。init関数の先頭で1回設定する
+inline const char*& category() {
+  static const char* c = "";
+  return c;
+}
 
 // オブジェクト開始からの経過秒(時間で動くエフェクト用)
 inline float time_sec(const FilterInData* f) {
@@ -58,24 +71,44 @@ inline float hash01(int x, int y = 0, int seed = 0) {
 inline void add(mu::ABIContext* abi, uint64_t guid, const char* name, const char* info, std::initializer_list<Param> params, ProcFn proc) {
   static std::deque<mu::FilterPluginTable> tables;
   tables.emplace_back();
-  auto& t   = tables.back();
-  t.guid    = guid;
-  t.flag    = mu::FilterDefault;
-  t.name    = cutil::Str(name);
-  t.info    = cutil::Str(info);
-  t.fn_proc = proc;
+  auto& t    = tables.back();
+  t.guid     = guid;
+  t.flag     = mu::FilterDefault;
+  t.name     = cutil::Str(name);
+  t.info     = cutil::Str(info);
+  t.fn_proc  = proc;
+  t.category = category();
   for(const auto& q : params) {
-    if(q.is_color) {
-      t.props.fields.push_back(cutil::PropInfo::Field(q.name, 0, cutil::prop_info_of<Vec4b>()));
-      t.defaults.set<Vec4b>(q.name, q.color);
-    } else {
-      t.props.fields.push_back(cutil::PropInfo::Field(q.name, 0, cutil::prop_info_of<float>()));
-      t.props.fields.back().min_value  = q.min;
-      t.props.fields.back().max_value  = q.max;
-      t.props.fields.back().drag_speed = q.speed;
-      t.defaults.set<float>(q.name, q.def);
+    auto field = [&](const cutil::PropInfo* type) -> cutil::PropInfo::Field& {
+      t.props.fields.push_back(cutil::PropInfo::Field(q.name, 0, type));
+      auto& f = t.props.fields.back();
+      f.set_label(q.label);
+      f.min_value  = q.min;
+      f.max_value  = q.max;
+      f.drag_speed = q.speed;
+      return f;
+    };
+    switch(q.kind) {
+      case Kind::Color:
+        field(cutil::prop_info_of<mu::Vec4b>());
+        t.defaults.set<mu::Vec4b>(q.name, q.color);
+        break;
+      case Kind::Num:
+        field(cutil::prop_info_of<float>());
+        t.defaults.set<float>(q.name, q.def);
+        break;
+      case Kind::Check:
+        field(cutil::prop_info_of<bool>()).widget = cutil::PropWidget::Checkbox;
+        t.defaults.set<bool>(q.name, q.def > 0.5f);
+        break;
+      case Kind::Choice: {
+        auto& f  = field(cutil::prop_info_of<int32_t>());
+        f.widget = cutil::PropWidget::Combo;
+        f.set_desc(q.items);
+        t.defaults.set<int32_t>(q.name, (int32_t)q.def);
+        break;
+      }
     }
-    t.props.fields.back().set_label(q.label);
   }
   abi->register_filter_plugin(&t);
 }

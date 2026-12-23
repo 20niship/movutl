@@ -32,5 +32,7 @@ add_subdirectory(examples)
 add_subdirectory(pygen)
 
 add_executable(movutl_main ${CMAKE_CURRENT_SOURCE_DIR}/lancher/main.cpp)
+# 外部プラグイン(.mso)と型情報(prop_info_of<T>)の実体を共有するためにシンボルを公開する。無いとパラメータの型が一致せず欄が出ない
+set_target_properties(movutl_main PROPERTIES ENABLE_EXPORTS ON)
 target_link_libraries(movutl_main mucore)
 

@@ -79,7 +79,10 @@ void GUIManager::init() {
   io.ConfigDockingWithShift = false;
   io.ConfigDockingNoSplit   = false;
 
-  glfw_window = glfwCreateWindow(1280, 720, "movutl", NULL, NULL);
+  // MOVUTL_WINDOW_SIZE="1280x1400" で初期サイズを変えられる(画面撮影での動作確認用)
+  int win_w = 1280, win_h = 720;
+  if(const char* sz = std::getenv("MOVUTL_WINDOW_SIZE")) std::sscanf(sz, "%dx%d", &win_w, &win_h);
+  glfw_window = glfwCreateWindow(win_w, win_h, "movutl", NULL, NULL);
   glfwMakeContextCurrent(glfw_window);
 
   glewInit();
