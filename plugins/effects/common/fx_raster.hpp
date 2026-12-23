@@ -172,7 +172,13 @@ inline void capsule(cv::Mat& dst, float ax, float ay, float bx, float by, float 
   const float vx = bx - ax, vy = by - ay, len2 = vx * vx + vy * vy;
   for(int y = (int)std::max(0.0f, ly); y < (int)std::min((float)dst.rows, hy + 1); y++) {
     auto* row = dst.ptr<cv::Vec4b>(y);
-    for(int x = (int)std::max(0.0f, lx); x < (int)std::min((float)dst.cols, hx + 1); x++) {
+    // 斜めの長い線は、その行で線に近い範囲だけを調べる
+    float rx0 = lx, rx1 = hx;
+    if(std::abs(vy) > 1.0f) {
+      const float lineX = ax + vx * (y + 0.5f - ay) / vy, span = m * std::sqrt(len2) / std::abs(vy) + 1;
+      rx0 = std::max(lx, lineX - span), rx1 = std::min(hx, lineX + span);
+    }
+    for(int x = (int)std::max(0.0f, rx0); x < (int)std::min((float)dst.cols, rx1 + 1); x++) {
       const float px = x + 0.5f - ax, py = y + 0.5f - ay;
       const float t = len2 > 0 ? clamp01((px * vx + py * vy) / len2) : 0.0f;
       const float d = std::hypot(px - vx * t, py - vy * t);
