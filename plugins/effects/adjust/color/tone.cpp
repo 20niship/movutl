@@ -126,12 +126,13 @@ bool proc_shadow_highlight(void*, mu::FilterInData* f, const cutil::Prop& p) {
   const float shadow    = fx::get(p, "shadow", 50) / 100.0f;
   const float highlight = fx::get(p, "highlight", 40) / 100.0f;
   const float radius    = std::max(0.0f, fx::get(p, "radius", 100));
-  // 周囲の明るさは縮小してぼかした輝度から求める
+  // 周囲の明るさは縮小してぼかした輝度から求める(半径が大きいほど小さくしてから、ぼかす)
   const cv::Mat src = fx::view(f->img);
+  const int scale   = std::clamp((int)(radius / 6.0f), 4, 32);
   cv::Mat small, gray, local;
-  cv::resize(src, small, {std::max(1, src.cols / 4), std::max(1, src.rows / 4)}, 0, 0, cv::INTER_AREA);
+  cv::resize(src, small, {std::max(1, src.cols / scale), std::max(1, src.rows / scale)}, 0, 0, cv::INTER_AREA);
   cv::cvtColor(small, gray, cv::COLOR_RGBA2GRAY);
-  if(radius > 0) cv::GaussianBlur(gray, gray, {}, std::max(0.1, radius / 4.0));
+  if(radius > 0) cv::GaussianBlur(gray, gray, {}, std::max(0.1f, radius / scale));
   cv::resize(gray, local, src.size(), 0, 0, cv::INTER_LINEAR);
   map_rgb(f->img, [&](Rgb c, int x, int y) {
     const float l    = local.at<uint8_t>(y, x) / 255.0f;
