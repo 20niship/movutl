@@ -7,6 +7,7 @@ void init(mu::ABIContext* abi) {
   st::register_paint(abi);
   st::register_print(abi);
   st::register_mosaic(abi);
+  st::register_shadow(abi);
 }
 } // namespace
 
