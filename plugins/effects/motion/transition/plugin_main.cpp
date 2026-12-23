@@ -7,6 +7,7 @@ void init(mu::ABIContext* abi) {
   fx::category() = "切り替え";
   tr::abi()      = abi;
   tr::register_wipes();
+  tr::register_patterns();
 }
 
 } // namespace
