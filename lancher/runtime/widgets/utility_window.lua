@@ -2,29 +2,31 @@ local icons = require("icons_fontawesome6")
 
 local filter_text = ""
 
-local BTN_MIN_W = 96 -- ボタン最小幅(px)。パネル幅に応じて列数を決め、余りを均等に割り振る
-local BTN_SPACING = 8
+local BTN_COLS = 2
+local BTN_SPACING = 6
 
 -- 「ツール」ウィンドウ本体とShift+Aポップアップの両方から呼ばれるオブジェクト追加ボタン群。何か1つでも確定したらtrueを返す
 local function add_entities_ui()
   local confirmed = false
   local avail = imgui.GetContentRegionAvail().x
-  local cols = math.max(1, math.floor((avail + BTN_SPACING) / (BTN_MIN_W + BTN_SPACING)))
-  local btn_w = (avail - (cols - 1) * BTN_SPACING) / cols
-  local n = 0
+  local half_w = (avail - (BTN_COLS - 1) * BTN_SPACING) / BTN_COLS
+  local col = 0 -- 次に置く列
 
   -- グループ見出し。次のボタンは新しい行から始める
   local function group(title)
-    if n > 0 then imgui.Spacing() end
+    if col ~= 0 then col = 0 end
     imgui.SeparatorText(title)
-    n = 0
   end
 
-  -- 幅を揃えたボタンを描画し、押されたらtrueを返す。ホバー時に正式名称をツールチップで出す
+  -- 2列に並べ、半分の幅に収まらない名前は1行を丸ごと使う(見切れを防ぐ)。ホバー時に説明をツールチップで出す
   local function tile(icon, label, tip)
-    if n % cols ~= 0 then imgui.SameLine(0, BTN_SPACING) end
-    n = n + 1
-    local clicked = imgui.Button(icon .. " " .. label, imgui.ImVec2(btn_w, 0))
+    local text = icon .. " " .. label
+    -- 全角1文字の送り幅はフォントサイズの約3/4。アイコンと余白の分を足して見積もる
+    local chars = select(2, label:gsub("[^\128-\191]", ""))
+    local full = (chars * 0.75 + 1.5) * imgui.GetFontSize() > half_w
+    if col ~= 0 and not full then imgui.SameLine(0, BTN_SPACING) end
+    local clicked = imgui.Button(text, imgui.ImVec2(full and avail or half_w, 0))
+    col = full and 0 or (col + 1) % BTN_COLS
     if imgui.IsItemHovered(0) and imgui.BeginTooltip() then
       imgui.Text(tip or label)
       imgui.EndTooltip()
@@ -40,17 +42,16 @@ local function add_entities_ui()
   end
 
   group("メディア")
-  add(icons.ICON_FA_VIDEO, "動画", "動画を追加", "movie", movutl.EntityType.EntityType_Movie)
-  add(icons.ICON_FA_IMAGE, "画像", "画像を追加", "image", movutl.EntityType.EntityType_Image)
-  add(icons.ICON_FA_MUSIC, "音声", "音声を追加", "sound", movutl.EntityType.EntityType_Audio)
+  add(icons.ICON_FA_VIDEO, "動画", "動画ファイルのオブジェクトを追加", "movie", movutl.EntityType.EntityType_Movie)
+  add(icons.ICON_FA_IMAGE, "画像", "静止画のオブジェクトを追加", "image", movutl.EntityType.EntityType_Image)
+  add(icons.ICON_FA_MUSIC, "音声", "音声ファイルのオブジェクトを追加", "sound", movutl.EntityType.EntityType_Audio)
   if movutl.MidiEntt then -- `just build --daw`でビルドした時のみMIDIが有効
     add(icons.ICON_FA_KEYBOARD, "MIDI", "MIDIを追加", "midi", movutl.EntityType.EntityType_Midi)
   end
 
+  group("作画・テキスト・図形")
   add(icons.ICON_FA_PAINTBRUSH, "ペイント", "手描きのペイント(アニメ)を追加", "paint", movutl.EntityType.EntityType_Paint)
-
-  group("テキスト・図形")
-  add(icons.ICON_FA_FONT, "テキスト", "テキストを追加", "text", movutl.EntityType.EntityType_3DText)
+  add(icons.ICON_FA_FONT, "テキスト", "文字を表示するオブジェクトを追加", "text", movutl.EntityType.EntityType_3DText)
   if tile(icons.ICON_FA_DRAW_POLYGON, "図形", "図形を追加(種類を選択)") then imgui.OpenPopup("##ADD_SHAPE_POPUP", 0) end
   if imgui.BeginPopup("##ADD_SHAPE_POPUP", 0) then
     local shapes = {
@@ -70,10 +71,10 @@ local function add_entities_ui()
   end
 
   group("制御")
-  add(icons.ICON_FA_LAYER_GROUP, "グループ", "グループ制御を追加", "group", movutl.EntityType.EntityType_Group)
-  add(icons.ICON_FA_VIDEO, "カメラ", "カメラ制御を追加", "camera", movutl.EntityType.EntityType_Camera)
-  add(icons.ICON_FA_SHUFFLE, "シーンチェンジ", "シーンチェンジを追加", "scene change", movutl.EntityType.EntityType_SceneChange)
-  add(icons.ICON_FA_TV, "バッファ", "フレームバッファを追加", "framebuffer", movutl.EntityType.EntityType_Framebuffer)
+  add(icons.ICON_FA_LAYER_GROUP, "グループ", "グループ制御: 下のレイヤーをまとめて移動・拡大する", "group", movutl.EntityType.EntityType_Group)
+  add(icons.ICON_FA_VIDEO, "カメラ", "カメラ制御: 対象にしたオブジェクトを3D視点で映す", "camera", movutl.EntityType.EntityType_Camera)
+  add(icons.ICON_FA_SHUFFLE, "シーンチェンジ", "シーンチェンジ: 直下のレイヤーの切り替え効果", "scene change", movutl.EntityType.EntityType_SceneChange)
+  add(icons.ICON_FA_TV, "画面複製", "フレームバッファ: それまでの描画結果を1枚の画像として扱う", "framebuffer", movutl.EntityType.EntityType_Framebuffer)
   if tile(icons.ICON_FA_MAGNIFYING_GLASS, "カスタム", "カスタムオブジェクトを追加(検索して選択)") then imgui.OpenPopup("##ADD_CUSTOM_OBJECT_POPUP", 0) end
   if imgui.BeginPopup("##ADD_CUSTOM_OBJECT_POPUP", 0) then
     local _, new_text = imgui.InputText("##custom_obj_filter", filter_text, 0)
@@ -91,8 +92,8 @@ local function add_entities_ui()
   end
 
   group("参照")
-  add(icons.ICON_FA_CLONE, "コンポ", "コンポ参照を追加", "compo ref", movutl.EntityType.EntityType_Scene)
-  add(icons.ICON_FA_VOLUME_HIGH, "コンポ音声", "コンポ音声参照を追加", "compo audio ref", movutl.EntityType.EntityType_SceneAudio)
+  add(icons.ICON_FA_CLONE, "コンポ", "別のコンポジションの映像を配置する", "compo ref", movutl.EntityType.EntityType_Scene)
+  add(icons.ICON_FA_VOLUME_HIGH, "コンポ音声", "別のコンポジションの音声を配置する", "compo audio ref", movutl.EntityType.EntityType_SceneAudio)
 
   return confirmed
 end
@@ -109,7 +110,7 @@ movutl.register_command("add_object_menu", "オブジェクト追加メニュー
     return "running"
   end,
   tick = function(self)
-    imgui.SetNextWindowSize(imgui.ImVec2(300, 200), 0)
+    imgui.SetNextWindowSize(imgui.ImVec2(300, 0), 0)
     if not imgui.BeginPopup("##add_object_shortcut_menu", 0) then return nil end
     local confirmed = add_entities_ui()
     if confirmed then imgui.CloseCurrentPopup() end

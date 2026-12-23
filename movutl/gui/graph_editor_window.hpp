@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <movutl/gui/gui.hpp>
+#include <vector>
 
 namespace mu {
 
@@ -11,6 +12,9 @@ struct GraphDragPayload {
   char prop_name[64]   = {};
 };
 inline constexpr const char* kGraphDragDropId = "MOVUTL_ANIM_CHANNEL";
+
+// エフェクトの並べ替え・削除に合わせて、表示中のチャンネルの添字を付け替える(orderは新しい順に並べた旧添字)
+void graph_editor_remap_filters(uint64_t entity_guid, const std::vector<int>& order);
 
 class GraphEditorWindow final : public UIPanel {
 public:

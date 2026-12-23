@@ -1,7 +1,6 @@
 #include <IconsFontAwesome6.h>
 #include <algorithm>
 #include <cfloat>
-#include <cstring>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <movutl/app/app.hpp>
@@ -16,16 +15,13 @@
 #endif
 #include <movutl/asset/project.hpp>
 #include <movutl/asset/text.hpp>
-#include <movutl/core/logger.hpp>
-#include <movutl/gui/graph_editor_window.hpp>
+#include <movutl/gui/effect_stack.hpp>
 #include <movutl/gui/gui.hpp>
 #include <movutl/gui/inspector.hpp>
 #include <movutl/gui/paint/document_ui.hpp>
 #include <movutl/gui/widgets.hpp>
-#include <movutl/plugin/plugin.hpp>
 #ifdef MOVUTL_DAW
 #include <movutl/gui/vst_edit_ui.hpp>
-#include <movutl/plugin/vst/vst_filter_bridge.hpp>
 #include <movutl/plugin/vst/vst_host.hpp>
 #endif
 #include <string>
@@ -34,18 +30,6 @@
 namespace mu {
 
 namespace {
-// movutl/core/string.hpp 削除に伴い、唯一の利用箇所であるここに移動 ([#14])
-bool fuzzy_match(const char* src, const char* filter) {
-  if(!src || !filter) return true;
-  while(*filter) {
-    char c = *filter++;
-    src    = std::strchr(src, c);
-    if(!src) return false;
-    src++;
-  }
-  return true;
-}
-
 // テキストの揃え位置(3x3)と文字装飾。数値プロパティ(サイズ/太字/字間など)は汎用のプロパティ欄が担当する
 bool draw_text_style_ui(TextEntt* t) {
   bool changed                       = false;
@@ -210,128 +194,7 @@ void InspectorWindow::Update() {
     }
   }
 
-  // エフェクト: 見出し右端の「＋」とセクション末尾のボタンの両方から追加できる(下にスクロールしないと見つからない問題の対策)
-  static char search_buffer[64] = "";
-  const std::string fx_title    = std::string("エフェクト (") + std::to_string(e->filters_.size()) + ")###fx_section";
-  const bool fx_open            = ImGui::CollapsingHeader(fx_title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
-  {
-    const float bw = ImGui::GetFrameHeight();
-    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw - 2.0f);
-    if(ImGui::SmallButton(ICON_FA_PLUS "##fx_add_top")) {
-      search_buffer[0] = '\0';
-      ImGui::OpenPopup("##INSPECTOR_FILTER_POPUP");
-    }
-    if(ImGui::IsItemHovered()) ImGui::SetTooltip("エフェクトを追加する");
-  }
-
-  int remove_idx = -1;
-  if(fx_open) {
-    for(int i = 0; i < e->filters_.size(); i++) {
-      auto& f = e->filters_[i];
-      MU_ASSERT(f.plg_ != nullptr);
-      ImGui::PushID(i);
-      ImGui::Spacing();
-      // カード見出し: [有効チェック] [アイコン+名前(折りたたみ)] ...... [VST編集] [削除]
-      if(ImGui::Checkbox("##fx_enabled", &f.enabled)) invalidate();
-      if(ImGui::IsItemHovered()) ImGui::SetTooltip("エフェクト %s を有効/無効にします", f.plg_->name.c_str());
-      ImGui::SameLine();
-      const std::string str = std::string(ICON_FA_PLUG " ") + f.plg_->name.c_str() + "###fx_" + std::to_string(i);
-      if(!f.enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-      const bool card_open = ImGui::TreeNodeEx(str.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_AllowOverlap);
-      if(!f.enabled) ImGui::PopStyleColor();
-      {
-        const float bw = ImGui::GetFrameHeight();
-        ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw - 2.0f);
-        if(ImGui::SmallButton(ICON_FA_TRASH "##fx_del")) remove_idx = i;
-        if(ImGui::IsItemHovered()) ImGui::SetTooltip("エフェクトを削除");
-      }
-#ifdef MOVUTL_DAW
-      if(detail::is_vst_filter_guid(f.plg_->guid)) {
-        ImGui::SameLine();
-        draw_vst_edit_button("vst_fx_edit", detail::vst_filter_instance(f.instance_state));
-      }
-#endif
-      if(card_open) {
-        bool props_changed = false;
-        int size_          = std::min<int>(f.props.size(), (int)e->filters_[i].plg_->props.fields.size());
-        // アニメーション可能な型は「左右=直前/直後の中間点値+中央=名前ボタン」のトラックバー行(フル幅)、文字列は「ラベル左・値右」の表で編集する
-        for(int k = 0; k < size_; k++) {
-          const auto& info = f.plg_->props.fields[k];
-          if(cutil::has_flag(info.flags, cutil::PropFlags::Hidden)) continue;
-          ImGui::PushID(k);
-          bool value_changed = false;
-          if(f.props.get_type(k) != info.type) {
-            LOG_F(ERROR, "Invalid type: %s", info.name);
-          } else if(info.type == cutil::prop_info_of<std::string>()) {
-            if(wd_table_begin("##fx_str")) {
-              wd_row(info.label[0] ? info.label : info.name, info.desc);
-              std::string value = f.props.get<std::string>(k);
-              static char buf[256];
-              strncpy(buf, value.c_str(), 256);
-              if(ImGui::InputText("##v", &buf[0], 256)) {
-                f.props.set_value(k, e->rel_frame((int)cur_frame), std::string(buf));
-                value_changed = true;
-              }
-              wd_table_end();
-            }
-          } else if(info.type == cutil::prop_info_of<float>() || info.type == cutil::prop_info_of<int32_t>() || info.type == cutil::prop_info_of<bool>() || info.type == cutil::prop_info_of<Vec2>() || info.type == cutil::prop_info_of<Vec3>() || info.type == cutil::prop_info_of<Vec4>() ||
-                    info.type == cutil::prop_info_of<Vec4b>()) {
-            if(wd_animatable_row(info, f.props, k, e->rel_frame((int)cur_frame), e->guid_, i, e->fend_ - e->fstart_)) value_changed = true;
-          }
-          if(value_changed) props_changed = true;
-          ImGui::PopID();
-        }
-        if(props_changed) invalidate();
-        ImGui::TreePop();
-      }
-      ImGui::PopID();
-    }
-    if(remove_idx >= 0) {
-      {
-        std::lock_guard<std::mutex> lock(e->mtx);
-        e->filters_.erase(e->filters_.begin() + remove_idx);
-      }
-      invalidate();
-    }
-
-    ImGui::Spacing();
-    if(ImGui::Button(ICON_FA_PLUS " エフェクトを追加", ImVec2(-FLT_MIN, 0))) {
-      search_buffer[0] = '\0';
-      ImGui::OpenPopup("##INSPECTOR_FILTER_POPUP");
-    }
-  }
-
-  // 追加ポップアップ(見出しの＋ボタンと末尾ボタンで共用。IDスコープを揃えるためセクションの外側で開く)
-  if(ImGui::BeginPopup("##INSPECTOR_FILTER_POPUP")) {
-    ImGui::TextUnformatted("エフェクトを追加する");
-    ImGui::Separator();
-    if(ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-    ImGui::SetNextItemWidth(240.0f);
-    ImGui::InputTextWithHint("##fx_search", ICON_FA_MAGNIFYING_GLASS " 検索", search_buffer, IM_ARRAYSIZE(search_buffer));
-    ImGui::BeginChild("##fx_list", ImVec2(240.0f, 260.0f), ImGuiChildFlags_None);
-    auto filters             = &detail::AppMain::Get()->filters;
-    const bool is_audio_entt = e->getType() & (EntityType_Audio | EntityType_SceneAudio | EntityType_Midi); // audio_mixerが音声フィルタを掛ける種類
-    for(int i = 0; i < filters->size(); i++) {
-      // 音声専用フィルタを音声トラック以外に付けると描画スレッドで音声処理関数が呼ばれ落ちるため出し分ける
-      if(((*filters)[i].flag == FilterAudioOnly) != is_audio_entt) continue;
-      const char* name = (*filters)[i].name.c_str();
-      if(!fuzzy_match(name, search_buffer)) continue;
-      ImGui::PushID(i);
-      bool clicked = ImGui::Selectable(name);
-      ImGui::PopID();
-      if(clicked) {
-        FilterParam fp;
-        fp.plg_ = &(*filters)[i];
-        fp.props.add_props((*filters)[i].defaults);
-        fp.enabled = true;
-        e->filters_.push_back(fp);
-        invalidate();
-        ImGui::CloseCurrentPopup();
-      }
-    }
-    ImGui::EndChild();
-    ImGui::EndPopup();
-  }
+  draw_effect_stack(*e, cur_frame);
 
   ImGui::End();
 }
