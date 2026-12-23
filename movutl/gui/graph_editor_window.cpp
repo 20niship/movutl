@@ -31,6 +31,8 @@ const ImU32 kChannelPalette[] = {
   IM_COL32(255, 120, 120, 255), IM_COL32(120, 200, 255, 255), IM_COL32(140, 230, 140, 255), IM_COL32(255, 200, 100, 255), IM_COL32(200, 140, 255, 255), IM_COL32(100, 220, 220, 255),
 };
 
+GraphEditorState g_state;
+
 Ref<Entity> find_entity_by_guid(uint64_t guid) {
   for(auto& e : Project::Get()->entities)
     if(e && e->guid_ == guid) return e;
@@ -269,9 +271,26 @@ void draw_selected_key_editor() {
 
 } // namespace
 
+void graph_editor_remap_filters(uint64_t entity_guid, const std::vector<int>& order) {
+  auto& channels = g_state.channels;
+  for(size_t i = 0; i < channels.size();) {
+    auto& ch = channels[i];
+    if(ch.entity_guid == entity_guid && ch.filter_index >= 0) {
+      const auto it = std::find(order.begin(), order.end(), ch.filter_index);
+      if(it == order.end()) {
+        channels.erase(channels.begin() + i);
+        continue;
+      }
+      ch.filter_index = (int)(it - order.begin());
+    }
+    i++;
+  }
+  if(g_selected_key.entity_guid == entity_guid && g_selected_key.filter_index >= 0) g_selected_key.valid = false;
+}
+
 void GraphEditorWindow::Update() {
   ImGui::Begin(ICON_FA_CHART_LINE " グラフエディタ", &open);
-  static GraphEditorState state;
+  GraphEditorState& state = g_state;
 
   auto* comp         = Composition::GetActiveComp();
   uint32_t cur_frame = comp ? (uint32_t)std::max(comp->get_frame(), 0) : 0;

@@ -1,7 +1,6 @@
 #include <IconsFontAwesome6.h>
 #include <algorithm>
 #include <cfloat>
-#include <cstring>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <movutl/app/app.hpp>
@@ -16,17 +15,13 @@
 #endif
 #include <movutl/asset/project.hpp>
 #include <movutl/asset/text.hpp>
-#include <movutl/core/logger.hpp>
-#include <movutl/gui/effect_browser.hpp>
-#include <movutl/gui/graph_editor_window.hpp>
+#include <movutl/gui/effect_stack.hpp>
 #include <movutl/gui/gui.hpp>
 #include <movutl/gui/inspector.hpp>
 #include <movutl/gui/paint/document_ui.hpp>
 #include <movutl/gui/widgets.hpp>
-#include <movutl/plugin/plugin.hpp>
 #ifdef MOVUTL_DAW
 #include <movutl/gui/vst_edit_ui.hpp>
-#include <movutl/plugin/vst/vst_filter_bridge.hpp>
 #include <movutl/plugin/vst/vst_host.hpp>
 #endif
 #include <string>
@@ -199,91 +194,7 @@ void InspectorWindow::Update() {
     }
   }
 
-  // エフェクト: 見出し右端の「＋」とセクション末尾のボタンの両方から追加できる(下にスクロールしないと見つからない問題の対策)
-  const std::string fx_title    = std::string("エフェクト (") + std::to_string(e->filters_.size()) + ")###fx_section";
-  const bool fx_open            = ImGui::CollapsingHeader(fx_title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
-  {
-    const float bw = ImGui::GetFrameHeight();
-    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw - 2.0f);
-    if(ImGui::SmallButton(ICON_FA_PLUS "##fx_add_top")) request_effect_browser();
-    if(ImGui::IsItemHovered()) ImGui::SetTooltip("エフェクトを追加する");
-  }
-
-  int remove_idx = -1;
-  if(fx_open) {
-    for(int i = 0; i < e->filters_.size(); i++) {
-      auto& f = e->filters_[i];
-      MU_ASSERT(f.plg_ != nullptr);
-      ImGui::PushID(i);
-      ImGui::Spacing();
-      // カード見出し: [有効チェック] [アイコン+名前(折りたたみ)] ...... [VST編集] [削除]
-      if(ImGui::Checkbox("##fx_enabled", &f.enabled)) invalidate();
-      if(ImGui::IsItemHovered()) ImGui::SetTooltip("エフェクト %s を有効/無効にします", f.plg_->name.c_str());
-      ImGui::SameLine();
-      const std::string str = std::string(ICON_FA_PLUG " ") + f.plg_->name.c_str() + "###fx_" + std::to_string(i);
-      if(!f.enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-      const bool card_open = ImGui::TreeNodeEx(str.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_AllowOverlap);
-      if(!f.enabled) ImGui::PopStyleColor();
-      {
-        const float bw = ImGui::GetFrameHeight();
-        ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw - 2.0f);
-        if(ImGui::SmallButton(ICON_FA_TRASH "##fx_del")) remove_idx = i;
-        if(ImGui::IsItemHovered()) ImGui::SetTooltip("エフェクトを削除");
-      }
-#ifdef MOVUTL_DAW
-      if(detail::is_vst_filter_guid(f.plg_->guid)) {
-        ImGui::SameLine();
-        draw_vst_edit_button("vst_fx_edit", detail::vst_filter_instance(f.instance_state));
-      }
-#endif
-      if(card_open) {
-        bool props_changed = false;
-        int size_          = std::min<int>(f.props.size(), (int)e->filters_[i].plg_->props.fields.size());
-        // アニメーション可能な型は「左右=直前/直後の中間点値+中央=名前ボタン」のトラックバー行(フル幅)、文字列は「ラベル左・値右」の表で編集する
-        for(int k = 0; k < size_; k++) {
-          const auto& info = f.plg_->props.fields[k];
-          if(cutil::has_flag(info.flags, cutil::PropFlags::Hidden)) continue;
-          ImGui::PushID(k);
-          bool value_changed = false;
-          if(f.props.get_type(k) != info.type) {
-            LOG_F(ERROR, "Invalid type: %s", info.name);
-          } else if(info.type == cutil::prop_info_of<std::string>()) {
-            if(wd_table_begin("##fx_str")) {
-              wd_row(info.label[0] ? info.label : info.name, info.desc);
-              std::string value = f.props.get<std::string>(k);
-              static char buf[256];
-              strncpy(buf, value.c_str(), 256);
-              if(ImGui::InputText("##v", &buf[0], 256)) {
-                f.props.set_value(k, e->rel_frame((int)cur_frame), std::string(buf));
-                value_changed = true;
-              }
-              wd_table_end();
-            }
-          } else if(info.type == cutil::prop_info_of<float>() || info.type == cutil::prop_info_of<int32_t>() || info.type == cutil::prop_info_of<bool>() || info.type == cutil::prop_info_of<Vec2>() || info.type == cutil::prop_info_of<Vec3>() || info.type == cutil::prop_info_of<Vec4>() ||
-                    info.type == cutil::prop_info_of<Vec4b>()) {
-            if(wd_animatable_row(info, f.props, k, e->rel_frame((int)cur_frame), e->guid_, i, e->fend_ - e->fstart_)) value_changed = true;
-          }
-          if(value_changed) props_changed = true;
-          ImGui::PopID();
-        }
-        if(props_changed) invalidate();
-        ImGui::TreePop();
-      }
-      ImGui::PopID();
-    }
-    if(remove_idx >= 0) {
-      {
-        std::lock_guard<std::mutex> lock(e->mtx);
-        e->filters_.erase(e->filters_.begin() + remove_idx);
-      }
-      invalidate();
-    }
-
-    ImGui::Spacing();
-    if(ImGui::Button(ICON_FA_PLUS " エフェクトを追加", ImVec2(-FLT_MIN, 0))) request_effect_browser();
-  }
-
-  draw_effect_browser(*e);
+  draw_effect_stack(*e, cur_frame);
 
   ImGui::End();
 }
