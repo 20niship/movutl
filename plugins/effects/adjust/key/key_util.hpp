@@ -127,5 +127,6 @@ void register_color_key(mu::ABIContext*);
 void register_matte(mu::ABIContext*);
 void register_mask(mu::ABIContext*);
 void register_edge(mu::ABIContext*);
+void register_side_feather(mu::ABIContext*);
 
 } // namespace key

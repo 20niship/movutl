@@ -11,6 +11,7 @@ void init(mu::ABIContext* abi) {
   gen::reg_light(abi);
   gen::reg_info(abi);
   gen::reg_sim(abi);
+  gen::reg_layout(abi);
 }
 } // namespace
 

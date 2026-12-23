@@ -8,6 +8,7 @@ void init(mu::ABIContext* abi) {
   key::register_matte(abi);
   key::register_mask(abi);
   key::register_edge(abi);
+  key::register_side_feather(abi);
 }
 } // namespace
 

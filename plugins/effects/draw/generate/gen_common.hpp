@@ -187,5 +187,6 @@ void reg_lines(mu::ABIContext* abi);
 void reg_light(mu::ABIContext* abi);
 void reg_info(mu::ABIContext* abi);
 void reg_sim(mu::ABIContext* abi);
+void reg_layout(mu::ABIContext* abi);
 
 } // namespace gen
