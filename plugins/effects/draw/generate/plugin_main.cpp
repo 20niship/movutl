@@ -6,6 +6,7 @@ void init(mu::ABIContext* abi) {
   fx::category() = "生成";
   gen::reg_noise(abi);
   gen::reg_pattern(abi);
+  gen::reg_shapes(abi);
 }
 } // namespace
 
