@@ -11,6 +11,7 @@ void init(mu::ABIContext* abi) {
   tr::register_optics();
   tr::register_move();
   tr::register_warps();
+  tr::register_cards();
 }
 
 } // namespace
