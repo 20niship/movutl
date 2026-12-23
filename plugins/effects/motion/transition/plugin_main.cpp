@@ -8,6 +8,7 @@ void init(mu::ABIContext* abi) {
   tr::abi()      = abi;
   tr::register_wipes();
   tr::register_patterns();
+  tr::register_optics();
 }
 
 } // namespace
