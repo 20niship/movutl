@@ -84,5 +84,6 @@ struct FilterPluginTable {
 
   cutil::PropInfo props; // フィールドのウィジェット表示情報(offsetなし、動的スキーマ)
   cutil::Prop defaults;  // fn_initが設定するフィールドの初期値
+  std::string category;  // 追加メニューの分類名(空なら分類なし)。プラグイン側で宣言する
 };
 } // namespace mu

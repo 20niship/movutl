@@ -6,6 +6,7 @@
 #include <movutl/command/exo/exo_import.hpp>
 #include <movutl/core/command.hpp>
 #include <movutl/core/logger.hpp>
+#include <movutl/gui/effect_browser.hpp>
 #include <movutl/gui/paint/document_ui.hpp>
 #include <movutl/gui/paint/editor_state.hpp>
 #include <movutl/gui/workspace_presets.hpp>
@@ -208,6 +209,14 @@ struct ToggleKeyframeCommand final : mCommand {
   std::vector<EntityState> states_;
 };
 
+struct AddEffectCommand final : mCommand {
+  CommandStatus on_start() override {
+    if(get_selected_entts().empty()) return CommandStatus::Failed;
+    request_effect_browser();
+    return CommandStatus::Finished;
+  }
+};
+
 // undo/redoコマンド自身はCommandManagerの履歴には積まない(undoable()==false、既定のまま)
 struct UndoCommand final : mCommand {
   CommandStatus on_start() override { return undo_command() ? CommandStatus::Finished : CommandStatus::Failed; }
@@ -228,6 +237,7 @@ void register_default_commands() {
   register_command<FrameStepCommand>({"frame_step_backward", "前のフレーム", "現在フレームを1つ戻す", "left"}, -1);
   register_command<SplitCommand>({"split", "分割", "選択中のクリップを現在フレームで分割する", "s", {}, "video"});
   register_command<ToggleKeyframeCommand>({"toggle_keyframe", "中間点をトグル", "選択中オブジェクトの現在フレームの中間点を追加/削除する", "shift+p", {}, "video"});
+  register_command<AddEffectCommand>({"add_effect", "エフェクトを追加", "選択中オブジェクトへ追加するエフェクトを選ぶ", "shift+e", {}, "video"});
   register_command<UndoCommand>({"undo", "元に戻す", "直前の操作を取り消す", "ctrl+z"});
   register_command<RedoCommand>({"redo", "やり直し", "取り消した操作をやり直す", "ctrl+y"});
 }

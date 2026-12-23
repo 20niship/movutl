@@ -1,0 +1,5 @@
+add_subdirectory(video_reader)
+add_subdirectory(image_reader)
+add_subdirectory(export_png)
+add_subdirectory(export_video)
+add_subdirectory(export_audio)

@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <movutl/app/app.hpp>
 #include <movutl/app/app_impl.hpp>
+#include <movutl/app/effect_ops.hpp>
 #include <movutl/asset/composition.hpp>
 #include <movutl/asset/paint.hpp>
 #include <movutl/asset/project.hpp>
@@ -186,11 +187,7 @@ bool add_filter_impl(Entity* e, const char* filter_name) {
   if(!e || !filter_name) return false;
   for(auto& plg : detail::AppMain::Get()->filters) {
     if(std::string(plg.name.c_str()) != filter_name) continue;
-    FilterParam fp;
-    fp.plg_ = &plg;
-    fp.props.add_props(plg.defaults);
-    fp.enabled = true;
-    e->filters_.push_back(fp);
+    add_effect(*e, plg);
     return true;
   }
   LOG_F(ERROR, "add_filter_to_entity: filter not found: %s", filter_name);
