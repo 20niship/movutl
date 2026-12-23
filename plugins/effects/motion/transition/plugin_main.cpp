@@ -12,6 +12,7 @@ void init(mu::ABIContext* abi) {
   tr::register_move();
   tr::register_warps();
   tr::register_cards();
+  tr::register_pieces();
 }
 
 } // namespace
