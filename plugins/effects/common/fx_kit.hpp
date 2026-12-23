@@ -57,8 +57,19 @@ inline float time_sec(const FilterInData* f) {
   return (f->frame - fstart) / fps;
 }
 
-// Imageの画素を直接指すcv::Mat(RGBA, コピーなし)。サイズを変える場合はclone()してから set_cv_img すること
+// Imageの画素を直接指すcv::Mat(RGBA, コピーなし)。サイズを変える場合は結果を store() で書き戻すこと
 inline cv::Mat view(Image* img) { return cv::Mat((int)img->height, (int)img->width, CV_8UC4, img->data()); }
+
+// CV_8UC4の結果を書き戻す(サイズが変わってもよい)。
+// Image::set_cv_img はプラグインから呼ばない: image.cpp経由で非PICのTracyClientまで引き込まれ、.msoのリンクに失敗する
+inline void store(Image* img, const cv::Mat& src) {
+  cv::Mat keep = src.data == reinterpret_cast<uint8_t*>(img->data()) ? src.clone() : src; // 自分自身を指していたら退避
+  img->resize(keep.cols, keep.rows);
+  cv::Mat dst = view(img);
+  keep.copyTo(dst);
+  img->has_alpha = true;
+  img->dirty();
+}
 
 // 決定的な乱数(0..1)。同じ引数なら常に同じ値
 inline float hash01(int x, int y = 0, int seed = 0) {
