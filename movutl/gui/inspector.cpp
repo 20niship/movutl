@@ -17,6 +17,7 @@
 #include <movutl/asset/project.hpp>
 #include <movutl/asset/text.hpp>
 #include <movutl/core/logger.hpp>
+#include <movutl/gui/effect_browser.hpp>
 #include <movutl/gui/graph_editor_window.hpp>
 #include <movutl/gui/gui.hpp>
 #include <movutl/gui/inspector.hpp>
@@ -34,18 +35,6 @@
 namespace mu {
 
 namespace {
-// movutl/core/string.hpp 削除に伴い、唯一の利用箇所であるここに移動 ([#14])
-bool fuzzy_match(const char* src, const char* filter) {
-  if(!src || !filter) return true;
-  while(*filter) {
-    char c = *filter++;
-    src    = std::strchr(src, c);
-    if(!src) return false;
-    src++;
-  }
-  return true;
-}
-
 // テキストの揃え位置(3x3)と文字装飾。数値プロパティ(サイズ/太字/字間など)は汎用のプロパティ欄が担当する
 bool draw_text_style_ui(TextEntt* t) {
   bool changed                       = false;
@@ -211,16 +200,12 @@ void InspectorWindow::Update() {
   }
 
   // エフェクト: 見出し右端の「＋」とセクション末尾のボタンの両方から追加できる(下にスクロールしないと見つからない問題の対策)
-  static char search_buffer[64] = "";
   const std::string fx_title    = std::string("エフェクト (") + std::to_string(e->filters_.size()) + ")###fx_section";
   const bool fx_open            = ImGui::CollapsingHeader(fx_title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
   {
     const float bw = ImGui::GetFrameHeight();
     ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - bw - 2.0f);
-    if(ImGui::SmallButton(ICON_FA_PLUS "##fx_add_top")) {
-      search_buffer[0] = '\0';
-      ImGui::OpenPopup("##INSPECTOR_FILTER_POPUP");
-    }
+    if(ImGui::SmallButton(ICON_FA_PLUS "##fx_add_top")) request_effect_browser();
     if(ImGui::IsItemHovered()) ImGui::SetTooltip("エフェクトを追加する");
   }
 
@@ -295,43 +280,10 @@ void InspectorWindow::Update() {
     }
 
     ImGui::Spacing();
-    if(ImGui::Button(ICON_FA_PLUS " エフェクトを追加", ImVec2(-FLT_MIN, 0))) {
-      search_buffer[0] = '\0';
-      ImGui::OpenPopup("##INSPECTOR_FILTER_POPUP");
-    }
+    if(ImGui::Button(ICON_FA_PLUS " エフェクトを追加", ImVec2(-FLT_MIN, 0))) request_effect_browser();
   }
 
-  // 追加ポップアップ(見出しの＋ボタンと末尾ボタンで共用。IDスコープを揃えるためセクションの外側で開く)
-  if(ImGui::BeginPopup("##INSPECTOR_FILTER_POPUP")) {
-    ImGui::TextUnformatted("エフェクトを追加する");
-    ImGui::Separator();
-    if(ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-    ImGui::SetNextItemWidth(240.0f);
-    ImGui::InputTextWithHint("##fx_search", ICON_FA_MAGNIFYING_GLASS " 検索", search_buffer, IM_ARRAYSIZE(search_buffer));
-    ImGui::BeginChild("##fx_list", ImVec2(240.0f, 260.0f), ImGuiChildFlags_None);
-    auto filters             = &detail::AppMain::Get()->filters;
-    const bool is_audio_entt = e->getType() & (EntityType_Audio | EntityType_SceneAudio | EntityType_Midi); // audio_mixerが音声フィルタを掛ける種類
-    for(int i = 0; i < filters->size(); i++) {
-      // 音声専用フィルタを音声トラック以外に付けると描画スレッドで音声処理関数が呼ばれ落ちるため出し分ける
-      if(((*filters)[i].flag == FilterAudioOnly) != is_audio_entt) continue;
-      const char* name = (*filters)[i].name.c_str();
-      if(!fuzzy_match(name, search_buffer)) continue;
-      ImGui::PushID(i);
-      bool clicked = ImGui::Selectable(name);
-      ImGui::PopID();
-      if(clicked) {
-        FilterParam fp;
-        fp.plg_ = &(*filters)[i];
-        fp.props.add_props((*filters)[i].defaults);
-        fp.enabled = true;
-        e->filters_.push_back(fp);
-        invalidate();
-        ImGui::CloseCurrentPopup();
-      }
-    }
-    ImGui::EndChild();
-    ImGui::EndPopup();
-  }
+  draw_effect_browser(*e);
 
   ImGui::End();
 }
