@@ -8,6 +8,8 @@ void init(mu::ABIContext* abi) {
   gen::reg_pattern(abi);
   gen::reg_shapes(abi);
   gen::reg_lines(abi);
+  gen::reg_light(abi);
+  gen::reg_info(abi);
 }
 } // namespace
 
