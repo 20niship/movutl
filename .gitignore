@@ -78,3 +78,6 @@ build*/
 
 # エフェクトのお気に入り/最近使ったもの
 effect_history.txt
+
+# ローカルだけに置くサンプル
+examples/motion_reel
