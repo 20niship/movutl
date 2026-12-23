@@ -54,9 +54,17 @@ int main(int argc, char** argv) {
     const std::string name = f.name.c_str();
     const json c           = cfg.value(name, json::object());
     cutil::Prop p          = f.defaults;
-    for(auto& [k, v] : c.value("params", json::object()).items()) {
+    const json params      = c.value("params", json::object()); // items()は参照を持つので一時オブジェクトにしない
+    for(auto& [k, v] : params.items()) {
+      const cutil::PropInfo* type = nullptr;
+      for(const auto& field : f.props.fields)
+        if(k == field.name) type = field.type;
       if(v.is_array())
         p.set<mu::Vec4b>(k.c_str(), mu::Vec4b(v[0], v[1], v[2], v[3]));
+      else if(type == cutil::prop_info_of<bool>())
+        p.set<bool>(k.c_str(), v.get<float>() > 0.5f);
+      else if(type == cutil::prop_info_of<int32_t>())
+        p.set<int32_t>(k.c_str(), v.get<int>());
       else
         p.set<float>(k.c_str(), v.get<float>());
     }
