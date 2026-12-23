@@ -7,6 +7,7 @@ void init(mu::ABIContext* abi) {
   gen::reg_noise(abi);
   gen::reg_pattern(abi);
   gen::reg_shapes(abi);
+  gen::reg_lines(abi);
 }
 } // namespace
 
