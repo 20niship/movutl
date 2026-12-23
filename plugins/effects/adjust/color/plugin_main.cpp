@@ -6,6 +6,8 @@ namespace {
 void init(mu::ABIContext* abi) {
   fx::category() = "色調整";
   register_tone(abi);
+  register_balance(abi);
+  register_channel(abi);
 }
 
 } // namespace
