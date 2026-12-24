@@ -73,16 +73,36 @@ void GpuImage::transition(VkCommandBuffer cb, VkImageLayout nl) {
   layout_ = nl;
 }
 
-bool GpuImage::upload_raw(const void* data, size_t bytes) {
+bool GpuImage::stage(const void* data, size_t bytes) {
   if(!valid() || bytes != (size_t)w_ * h_ * 4) return false;
-  VkHostBuffer stage(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT); // ponytail: 毎回staging確保。頻繁に呼ぶ経路(Phase4)ではプールする
-  std::memcpy(stage.mapped, data, bytes);
+  if(!stage_up_) stage_up_ = std::make_unique<VkHostBuffer>(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+  std::memcpy(stage_up_->mapped, data, bytes);
+  return true;
+}
+
+void GpuImage::record_upload(VkCommandBuffer cb) {
+  transition(cb, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+  VkBufferImageCopy r{};
+  r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  r.imageExtent      = {w_, h_, 1};
+  vkCmdCopyBufferToImage(cb, stage_up_->buffer, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+  transition(cb, rest_layout_);
+}
+
+bool GpuImage::upload_raw(const void* data, size_t bytes) {
+  if(!stage(data, bytes)) return false;
+  VkContext::Get()->submit_once([&](VkCommandBuffer cb) { record_upload(cb); });
+  return true;
+}
+
+bool GpuImage::clear(const Vec4b& color) {
+  if(!valid()) return false;
   VkContext::Get()->submit_once([&](VkCommandBuffer cb) {
     transition(cb, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-    VkBufferImageCopy r{};
-    r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    r.imageExtent      = {w_, h_, 1};
-    vkCmdCopyBufferToImage(cb, stage.buffer, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+    VkClearColorValue v{};
+    for(int i = 0; i < 4; i++) v.float32[i] = color[i] / 255.0f;
+    const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    vkCmdClearColorImage(cb, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &v, 1, &range);
     transition(cb, rest_layout_);
   });
   return true;
@@ -93,21 +113,25 @@ std::atomic<uint64_t>& gpu_readback_count() {
   return n;
 }
 
-bool GpuImage::readback_raw(std::vector<uint8_t>& out) {
+bool GpuImage::copy_to_stage_down() {
   if(!valid()) return false;
   gpu_readback_count()++;
-  const size_t bytes = (size_t)w_ * h_ * 4;
-  VkHostBuffer stage(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+  if(!stage_down_) stage_down_ = std::make_unique<VkHostBuffer>((size_t)w_ * h_ * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
   VkContext::Get()->submit_once([&](VkCommandBuffer cb) {
     transition(cb, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     VkBufferImageCopy r{};
     r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     r.imageExtent      = {w_, h_, 1};
-    vkCmdCopyImageToBuffer(cb, image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, stage.buffer, 1, &r);
+    vkCmdCopyImageToBuffer(cb, image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, stage_down_->buffer, 1, &r);
     transition(cb, rest_layout_);
   });
-  out.resize(bytes);
-  std::memcpy(out.data(), stage.mapped, bytes);
+  return true;
+}
+
+bool GpuImage::readback_raw(std::vector<uint8_t>& out) {
+  if(!copy_to_stage_down()) return false;
+  const auto* p = static_cast<const uint8_t*>(stage_down_->mapped);
+  out.assign(p, p + (size_t)w_ * h_ * 4);
   return true;
 }
 
@@ -118,10 +142,9 @@ bool GpuImage::upload(Image& img) {
 
 bool GpuImage::readback(Image& out) {
   if(!valid() || fmt_ != VK_FORMAT_R8G8B8A8_UNORM) return false;
-  std::vector<uint8_t> buf;
-  if(!readback_raw(buf)) return false;
   out.resize((int)w_, (int)h_);
-  std::memcpy(out.data(), buf.data(), buf.size());
+  if(!copy_to_stage_down()) return false;
+  std::memcpy(out.data(), stage_down_->mapped, (size_t)w_ * h_ * 4);
   out.dirty();
   return true;
 }

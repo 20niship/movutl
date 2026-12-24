@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <memory>
 #include <movutl/asset/entity.hpp>
 #include <movutl/render2d/renderer.hpp>
@@ -22,6 +23,8 @@ private:
   bool ready_ = false;
   CPURenderer fallback_; // Vulkan初期化失敗時、あるいはこのフレームで失敗した場合に使う
   std::unique_ptr<GpuImage> gpu_out_;
+  // 転送元のGPU画像はサイズごとに使い回す
+  std::map<std::pair<uint32_t, uint32_t>, std::unique_ptr<GpuImage>> src_cache_;
 };
 
 } // namespace mu
