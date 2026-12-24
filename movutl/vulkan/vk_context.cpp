@@ -181,8 +181,12 @@ VkHostBuffer::VkHostBuffer(size_t sz, VkBufferUsageFlags usage) : size(sz) {
   VkMemoryRequirements req;
   vkGetBufferMemoryRequirements(d, buffer, &req);
   VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-  mai.allocationSize  = req.size;
-  mai.memoryTypeIndex = c->find_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+  mai.allocationSize                    = req.size;
+  constexpr VkMemoryPropertyFlags kHost = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+  mai.memoryTypeIndex                   = UINT32_MAX;
+  // 読み戻し先はCPUが読むので、キャッシュされるメモリを選ぶ(非キャッシュだとdGPUでは読み出しが桁違いに遅い)
+  if(usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT) mai.memoryTypeIndex = c->find_memory_type(req.memoryTypeBits, kHost | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+  if(mai.memoryTypeIndex == UINT32_MAX) mai.memoryTypeIndex = c->find_memory_type(req.memoryTypeBits, kHost);
   vkAllocateMemory(d, &mai, nullptr, &memory);
   vkBindBufferMemory(d, buffer, memory, 0);
   vkMapMemory(d, memory, 0, VK_WHOLE_SIZE, 0, &mapped);
