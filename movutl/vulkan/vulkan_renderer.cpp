@@ -7,7 +7,6 @@
 #include <movutl/core/logger.hpp>
 #include <movutl/core/profiler.hpp>
 #include <movutl/render2d/composite_ops.hpp>
-#include <movutl/render2d/renderer_registry.hpp>
 #include <movutl/vulkan/gpu_compute.hpp>
 #include <movutl/vulkan/vulkan_renderer.hpp>
 #include <opencv2/opencv.hpp>
@@ -184,8 +183,14 @@ bool VulkanRenderer::place(const Image& src, Image* /*target*/, const Placement&
   PlaceXform xf = build_xform(src, (int)gpu_out_->width(), (int)gpu_out_->height(), pl);
   if(xf.x1 <= xf.x0 || xf.y1 <= xf.y0) return true; // 完全に画面外(何も描かない)
 
-  GpuImage src_gpu(src.width, src.height);
-  if(!src_gpu.valid() || !src_gpu.upload(const_cast<Image&>(src))) return false;
+  const std::pair<uint32_t, uint32_t> key{src.width, src.height};
+  // ponytail: サイズが毎フレーム変わる素材で増え続けないよう、上限を超えたら全部捨てる(LRUは計測で必要になったら)
+  if(src_cache_.size() >= 16 && !src_cache_.count(key)) src_cache_.clear();
+  auto& slot = src_cache_[key];
+  if(!slot) slot = std::make_unique<GpuImage>(src.width, src.height);
+  GpuImage& src_gpu = *slot;
+  Image& src_mut    = const_cast<Image&>(src);
+  if(!src_gpu.stage(src_mut.data(), src_mut.size_in_bytes())) return false;
 
   PushConst pc{};
   for(int i = 0; i < 9; i++) pc.m[i] = (float)xf.m[i];
@@ -198,6 +203,7 @@ bool VulkanRenderer::place(const Image& src, Image* /*target*/, const Placement&
   ComputeParams params;
   params.push       = &pc;
   params.push_size  = sizeof(pc);
+  params.before     = [&](VkCommandBuffer cb) { src_gpu.record_upload(cb); };
   const uint32_t gx = (uint32_t)((xf.x1 - xf.x0 + 15) / 16), gy = (uint32_t)((xf.y1 - xf.y0 + 15) / 16);
   std::string err;
   if(!run_compute(kCompositeGlsl, {&src_gpu}, {gpu_out_.get()}, params, gx, gy, 1, &err)) {
@@ -216,15 +222,11 @@ bool VulkanRenderer::render_frame(Composition* comp, int frame, Ref<Image>& out,
   ensure_target(w, h);
   if(!gpu_out_->valid()) return fallback_.render_frame(comp, frame, out, transparent_bg);
 
-  {
-    Image bg(w, h);
-    if(transparent_bg) {
-      bg.fill_rgba(Vec4b(0, 0, 0, 0));
-    } else {
-      uint32_t c = (uint32_t)comp->bg_color;
-      bg.fill_rgba(Vec4b{(unsigned char)(c & 0xFF), (unsigned char)((c >> 8) & 0xFF), (unsigned char)((c >> 16) & 0xFF), (unsigned char)((c >> 24) & 0xFF)});
-    }
-    gpu_out_->upload(bg);
+  if(transparent_bg) {
+    gpu_out_->clear(Vec4b(0, 0, 0, 0));
+  } else {
+    const uint32_t c = (uint32_t)comp->bg_color;
+    gpu_out_->clear(Vec4b{(unsigned char)(c & 0xFF), (unsigned char)((c >> 8) & 0xFF), (unsigned char)((c >> 16) & 0xFF), (unsigned char)((c >> 24) & 0xFF)});
   }
 
   const auto layered = comp->get_layered_entities();
@@ -233,7 +235,7 @@ bool VulkanRenderer::render_frame(Composition* comp, int frame, Ref<Image>& out,
     if(ce->clipping_up_ && ce->visible(frame)) mask_needed.insert(li - 1);
   Image mask;
   int mask_layer = -1000;
-  Image cpu_bridge(w, h);   // GPU⇄CPU橋渡し用の再利用バッファ(Framebuffer/CustomObject/scene_change/clipping_up)
+  Image cpu_bridge(1, 1);   // GPU⇄CPU橋渡し用。使う時にreadbackが画面サイズへ広げる(使わないフレームで全画面を確保しない)
   Image dummy_target(1, 1); // GPU合成時はcomposite()内で無視される。非nullチェック用のプレースホルダ
 
   for(auto& [layer_i, e] : layered) {
@@ -314,10 +316,6 @@ bool VulkanRenderer::render_frame(Composition* comp, int frame, Ref<Image>& out,
   gpu_out_->readback(*out);
   out->dirty();
   return true;
-}
-
-void register_vulkan_renderer() {
-  register_renderer("vulkan", [] { return std::make_unique<VulkanRenderer>(); });
 }
 
 } // namespace mu

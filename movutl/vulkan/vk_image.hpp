@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <movutl/asset/image.hpp>
 #include <movutl/vulkan/vk_context.hpp>
 #include <vector>
@@ -35,6 +36,11 @@ public:
   // outをwidth x heightにresizeして書き込む(RGBA8のみ)
   bool readback(Image& out);
   bool upload_raw(const void* data, size_t bytes);
+  // uploadを分割した版。stage()でステージングへコピーし、record_upload()で転送コマンドをcbに積む(後続の処理と1回のsubmitにまとめるため)
+  bool stage(const void* data, size_t bytes);
+  void record_upload(VkCommandBuffer cb);
+  // 全画素を1色にする(RGBA各0..255)
+  bool clear(const Vec4b& color);
   bool readback_raw(std::vector<uint8_t>& out);
 
   // 既存のコマンドバッファ内でlayout遷移を記録する
@@ -48,6 +54,9 @@ private:
   VkImageView view_          = VK_NULL_HANDLE;
   VkImageLayout layout_      = VK_IMAGE_LAYOUT_UNDEFINED;
   VkImageLayout rest_layout_ = VK_IMAGE_LAYOUT_GENERAL;
+  // ステージングは初回に確保して使い回す(毎回のvkAllocateMemoryを避ける)
+  std::unique_ptr<VkHostBuffer> stage_up_, stage_down_;
+  bool copy_to_stage_down();
 };
 
 } // namespace mu

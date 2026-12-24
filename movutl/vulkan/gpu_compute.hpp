@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <movutl/asset/image.hpp>
 #include <movutl/vulkan/vk_image.hpp>
@@ -20,6 +21,8 @@ struct ComputeParams {
   uint32_t push_size = 0;
   const void* ubo    = nullptr;
   uint32_t ubo_size  = 0;
+  // dispatchの前に同じコマンドバッファへ積む処理(入力画像の転送など)
+  std::function<void(VkCommandBuffer)> before;
 };
 
 // groups(x,y,z)はdispatchのworkgroup数。失敗時はfalseを返しerrにコンパイル/実行エラーを入れる

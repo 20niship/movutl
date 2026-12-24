@@ -135,6 +135,7 @@ bool run_compute(const std::string& glsl, const std::vector<GpuImage*>& inputs, 
   vkUpdateDescriptorSets(d, (uint32_t)w.size(), w.data(), 0, nullptr);
 
   ctx->submit_once([&](VkCommandBuffer cb) {
+    if(params.before) params.before(cb);
     for(auto* i : imgs) i->transition(cb, VK_IMAGE_LAYOUT_GENERAL);
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, p.pipeline);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, p.layout, 0, 1, &set, 0, nullptr);
