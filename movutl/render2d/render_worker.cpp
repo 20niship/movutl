@@ -94,8 +94,8 @@ size_t RenderWorkerPool::queue_size() const {
 }
 
 void RenderWorkerPool::worker_loop(size_t worker_idx) {
-  auto renderer_ptr  = create_active_renderer();
-  Renderer& renderer = *renderer_ptr;
+  std::string renderer_name = active_renderer_name();
+  auto renderer             = create_renderer(renderer_name);
   while(true) {
     Job job{nullptr, 0};
     {
@@ -107,9 +107,14 @@ void RenderWorkerPool::worker_loop(size_t worker_idx) {
       busy_count_++;
     }
     worker_frame_[worker_idx].store(job.frame);
+    // メニューでレンダラーを切り替えたら、次のジョブから作り直す
+    if(renderer_name != active_renderer_name()) {
+      renderer_name = active_renderer_name();
+      renderer      = create_renderer(renderer_name);
+    }
     Ref<Image> out;
     int cur_frame_for_evict = job.comp->frame.load();
-    if(renderer.render_frame(job.comp, job.frame, out)) {
+    if(renderer->render_frame(job.comp, job.frame, out)) {
       job.comp->cache.insert(job.frame, out, cur_frame_for_evict);
       total_rendered_.fetch_add(1);
     }
