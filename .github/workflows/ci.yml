@@ -11,8 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      # assetsは非公開リポジトリでCIから取得できないので除く
+      - name: submoduleを取得
+        run: git submodule status | awk '{print $2}' | grep -vx assets | xargs git submodule update --init --recursive --
 
       - uses: actions/setup-python@v5
         with:
@@ -43,8 +45,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
+
+      # assetsは非公開リポジトリでCIから取得できないので除く
+      - name: submoduleを取得
+        run: git submodule status | awk '{print $2}' | grep -vx assets | xargs git submodule update --init --recursive --
 
       - uses: extractions/setup-just@v2
 
@@ -63,7 +67,15 @@ jobs:
             libglfw3-dev libfreetype-dev libglm-dev \
             libassimp-dev libluajit-5.1-dev libopencv-dev \
             libvulkan-dev glslang-dev glslang-tools spirv-tools \
-            mesa-vulkan-drivers ffmpeg # mesa-vulkan-drivers=lavapipe(CPU Vulkan)。ffmpeg CLIはmovie_testのテスト動画生成に使う
+            mesa-vulkan-drivers \
+            fonts-ipafont-gothic ffmpeg # mesa-vulkan-drivers=lavapipe(CPU Vulkan)。ffmpeg CLIはmovie_testとgen_ci_assets.pyの素材生成に使う
+
+      - name: テスト用の素材を合成
+        run: python3 scripts/gen_ci_assets.py
+
+      # 先にconfigureしておくと、just buildがassetsを含むsubmodule取得を行わない
+      - name: cmake configure
+        run: cmake -S . -B build -DMOVUTL_DAW=OFF
 
       - name: just check
         env:
